@@ -17,7 +17,16 @@ Plug 'junegunn/fzf', { 'do': { -> fzf#install() } }
 Plug 'junegunn/fzf.vim'
 Plug 'tpope/vim-commentary'
 Plug 'tpope/vim-fugitive'
-Plug 'neoclide/coc.nvim', {'branch': 'release'}
+Plug 'neovim/nvim-lspconfig'
+Plug 'williamboman/mason.nvim'
+Plug 'williamboman/mason-lspconfig.nvim'
+Plug 'hrsh7th/nvim-cmp'
+Plug 'hrsh7th/cmp-nvim-lsp'
+Plug 'hrsh7th/cmp-buffer'
+Plug 'hrsh7th/cmp-path'
+Plug 'hrsh7th/cmp-cmdline'
+Plug 'L3MON4D3/LuaSnip'
+Plug 'saadparwaiz1/cmp_luasnip'
 Plug 'editorconfig/editorconfig-vim'
 
 " Type related
@@ -57,8 +66,12 @@ let g:fzf_layout = { 'window': { 'width': 0.9, 'height': 0.6 } }
 set showtabline=2
 set noshowmode
 
-function! CocCurrentFunction()
-  return get(b:, 'coc_current_function', '')
+function! LspCurrentFunction()
+  return luaeval('LspCurrentFunction()')
+endfunction
+
+function! LspStatus()
+  return luaeval('LspStatus()')
 endfunction
 
 let g:lightline#bufferline#unnamed = '[No Name]'
@@ -73,8 +86,8 @@ let g:lightline = {
       \    'right': [ ['close'] ]
       \   },
       \   'component_function': {
-      \    'cocstatus': 'coc#status',
-      \    'currentfunction': 'CocCurrentFunction'
+      \    'cocstatus': 'LspStatus',
+      \    'currentfunction': 'LspCurrentFunction'
       \   },
       \   'component_expand': {
       \    'buffers': 'lightline#bufferline#buffers'
@@ -86,68 +99,15 @@ let g:lightline = {
 
 syntax enable
 
-" CoC
-set cmdheight=2 " taller command line: coc lists/messages rarely need a keypress to scroll
-set updatetime=300 " idle ms before CursorHold: drives coc reference highlight and signature help
+" Native LSP
+set cmdheight=2 " taller command line: LSP messages rarely need a keypress to scroll
+set updatetime=300 " idle ms before CursorHold: drives LSP highlights and signature help
 set shortmess+=IcF " I: no intro screen · c: no completion matches echo · F: no file info line
-set signcolumn=number " draw coc diagnostic signs inside the number column, no extra gutter
+set signcolumn=number " draw LSP diagnostic signs inside the number column, no extra gutter
 set pumheight=12 " cap the completion popup height so it can't cover half the screen
 
-" Use tab for trigger completion with characters ahead and navigate.
-inoremap <silent><expr> <TAB>
-      \ coc#pum#visible() ? coc#pum#next(1):
-      \ CheckBackspace() ? "\<Tab>" :
-      \ coc#refresh()
-" Cycle backwards through the completion menu, or <C-h> when it's closed
-inoremap <expr><S-TAB> coc#pum#visible() ? coc#pum#prev(1) : "\<C-h>"
-
-" Make <CR> to accept selected completion item or notify coc.nvim to format
-inoremap <silent><expr> <CR> coc#pum#visible() ? coc#pum#confirm()
-      \: "\<C-g>u\<CR>\<c-r>=coc#on_enter()\<CR>"
-
-function! CheckBackspace() abort
-  let col = col('.') - 1
-  return !col || getline('.')[col - 1]  =~# '\s'
-endfunction
-
-" Use <c-space> to trigger completion.
-inoremap <silent><expr> <c-space> coc#refresh()
-
-" Highlight the symbol and its references when holding the cursor
-autocmd CursorHold * silent call CocActionAsync('highlight')
-" Symbol renaming
-nmap <F2> <Plug>(coc-rename)
-" Add `:Format` command to format the current buffer with coc (skips quietly
-" when the filetype has no format provider, e.g. vim files)
-command! -nargs=0 Format :call <SID>Format()
-function! s:Format() abort
-  if !get(g:, 'coc_service_initialized', 0)
-    echom 'coc.nvim is still starting, try :Format again in a second'
-    return
-  endif
-  try
-    let l:has_provider = CocHasProvider('format')
-  catch
-    echom 'coc.nvim is not ready, try :Format again in a second'
-    return
-  endtry
-  if l:has_provider
-    call CocActionAsync('format')
-  else
-    echom 'No coc formatter for filetype "' . &filetype . '" (configure one in coc-settings.json)'
-  endif
-endfunction
-
-" Mappings for CoCList
-
-" Show all diagnostics
-nnoremap <silent><nowait> <space>a  :<C-u>CocList diagnostics<cr>
-" Show commands
-nnoremap <silent><nowait> <space>c  :<C-u>CocList commands<cr>
-" Find symbol of current document
-nnoremap <silent><nowait> <space>o  :<C-u>CocList outline<cr>
-" Search workspace symbols
-nnoremap <silent><nowait> <space>s  :<C-u>CocList -I symbols<cr>
+" Completion (nvim-cmp), servers and LSP keymaps: see lua/lsp-config.lua
+lua require('lsp-config').setup()
 
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
 " => IDE configuration
@@ -295,10 +255,10 @@ function! s:CloseBuffer(force) abort
   execute 'bdelete!' l:buf
 endfunction
 
-nnoremap <leader><leader> <Cmd>CocCommand<CR>
+nnoremap <leader><leader> <Cmd>LspInfo<CR>
 
 " C-Space in normal mode: the same agent session picker tmux opens elsewhere.
-" tmux hands C-Space back to Vim/Neovim, and insert mode keeps coc#refresh.
+" tmux hands C-Space back to Vim/Neovim, and insert mode keeps completion.
 nnoremap <silent> <C-Space> :call <SID>OpenAgentPicker()<CR>
 
 function! s:OpenAgentPicker() abort

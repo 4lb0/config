@@ -2,6 +2,10 @@ CONFIG_PATH=`pwd`
 
 mkdir -p ~/.config/nvim/plugin
 ln -sf $CONFIG_PATH/init.vim ~/.config/nvim/init.vim
+mkdir -p ~/.config/nvim/lua/
+for f in $CONFIG_PATH/lua/*.lua; do
+  ln -sf "$f" ~/.config/nvim/lua/
+done
 ln -sf $CONFIG_PATH/mapping-tips.lua ~/.config/nvim/plugin/mapping-tips.lua
 ln -sf $CONFIG_PATH/.zshrc ~/.zshrc
 ln -sf $CONFIG_PATH/.gitconfig ~/.gitconfig
@@ -35,3 +39,14 @@ else
 fi
 
 touch ~/.ssh/private_config
+
+# mason.nvim needs Node.js for the npm-based language servers.
+if ! command -v node >/dev/null 2>&1; then
+  echo ""
+  echo "==> Installing Node.js for mason.nvim..."
+  if command -v brew >/dev/null 2>&1; then
+    brew install node
+  elif command -v apt >/dev/null 2>&1; then
+    sudo apt-get update && sudo apt-get install -y nodejs npm
+  fi
+fi
