@@ -103,7 +103,9 @@ local function setup_lsp()
     filetypes = { 'bialet', 'wren' },
     root_markers = { '.git' },
   })
-  vim.lsp.enable('bialet_lsp')
+  if vim.fn.executable('bialet-lsp') == 1 then
+    vim.lsp.enable('bialet_lsp')
+  end
 
   vim.api.nvim_create_autocmd('LspAttach', {
     group = vim.api.nvim_create_augroup('UserLspConfig', { clear = true }),
@@ -222,6 +224,11 @@ local function setup_cmp()
 end
 
 function M.setup()
+  vim.filetype.add({
+    extension = {
+      wren = 'wren',
+    },
+  })
   setup_mason()
   setup_cmp()
   setup_lsp()
