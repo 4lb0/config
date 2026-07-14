@@ -91,10 +91,9 @@ local function setup_lsp()
   require('lspconfig')
   local capabilities = require('cmp_nvim_lsp').default_capabilities()
 
-  vim.lsp.config('*', { capabilities = capabilities })
-
   local servers = { 'pyright', 'ts_ls', 'html', 'cssls', 'clangd', 'marksman' }
   for _, server in ipairs(servers) do
+    vim.lsp.config(server, { capabilities = capabilities })
     vim.lsp.enable(server)
   end
 
@@ -103,9 +102,7 @@ local function setup_lsp()
     filetypes = { 'bialet', 'wren' },
     root_markers = { '.git' },
   })
-  if vim.fn.executable('bialet-lsp') == 1 then
-    vim.lsp.enable('bialet_lsp')
-  end
+  vim.lsp.enable('bialet_lsp')
 
   vim.api.nvim_create_autocmd('LspAttach', {
     group = vim.api.nvim_create_augroup('UserLspConfig', { clear = true }),
