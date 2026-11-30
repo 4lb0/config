@@ -77,6 +77,7 @@ alias ag="ag --ignore \"*.bundle\" --ignore \"*.sql\" -i --color"
 alias less="less -r"
 alias df="df -h"
 alias t="todo.sh"
+alias p='pase tui'
 
 # Git shortcuts
 function gst { git status "$@" }
