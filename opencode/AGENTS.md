@@ -1,3 +1,14 @@
+## Working style
+
+- **No confirmations.** When I use a skill or ask for something, do it directly:
+  don't ask for confirmation or questions just to fill in data. Infer whatever is
+  missing with the most reasonable judgement and tell me at the end what you
+  assumed. Stop only for a real problem (an error, a conflict you can't resolve
+  alone, something that could break someone else's work).
+- **Plans in a subagent.** When planning is needed, show the plan in a few lines
+  and execute it in a subagent without waiting for my OK. The main thread keeps
+  the result.
+
 ## Git and "push"
 
 - **"push"** = run the repo's tests, fix what fails and repeat until green (max

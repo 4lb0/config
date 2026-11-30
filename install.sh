@@ -15,6 +15,8 @@ mkdir -p ~/.config/opencode
 ln -sf $CONFIG_PATH/opencode/opencode.json ~/.config/opencode/opencode.json
 ln -sf $CONFIG_PATH/opencode/AGENTS.md ~/.config/opencode/AGENTS.md
 ln -sf $CONFIG_PATH/opencode-tui.json ~/.config/opencode/cli.json
+mkdir -p ~/.claude
+ln -sf $CONFIG_PATH/opencode/AGENTS.md ~/.claude/CLAUDE.md
 mkdir -p ~/.config/cliamp
 ln -sf $CONFIG_PATH/cliamp.toml ~/.config/cliamp/config.toml
 [ -L ~/.config/zsh ] && rm ~/.config/zsh
