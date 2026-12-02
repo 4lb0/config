@@ -32,7 +32,7 @@ import unicodedata
 from datetime import datetime, timezone
 from dataclasses import dataclass
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 
 HOME = os.path.expanduser("~")
 OPENCODE_DB = os.environ.get(
@@ -871,6 +871,23 @@ def plain(agents: list[Agent], header: bool = False, color: bool | None = None) 
     return "\n".join(lines)
 
 
+def transcript_ref(agent: Agent) -> dict | None:
+    """Where the session's messages live, for machines that need more than
+    the one-line summary (PASE, transcript tools)."""
+    if not agent.session_id:
+        return None
+    if agent.kind == "claude":
+        project = claude_project_dir(agent.pane.path)
+        path = os.path.join(project, f"{agent.session_id}.jsonl") if project else ""
+        if not path or not os.path.exists(path):
+            return None
+        return {"kind": "jsonl", "path": path, "session_id": agent.session_id}
+    if agent.kind == "opencode":
+        return {"kind": "sqlite", "path": OPENCODE_DB,
+                "session_id": agent.session_id}
+    return None
+
+
 def as_json(agents: list[Agent]) -> str:
     return json.dumps([
         {
@@ -878,6 +895,7 @@ def as_json(agents: list[Agent]) -> str:
             "status": a.status,
             "name": a.name,
             "path": a.pane.path,
+            "cwd": a.pane.path,
             "tmux": {
                 "pane": a.pane.pane_id,
                 "session": a.pane.session,
@@ -887,8 +905,10 @@ def as_json(agents: list[Agent]) -> str:
                 "active": a.pane.active,
             },
             "session_id": a.session_id,
+            "last_activity": int(a.activity) if a.activity else None,
             "active_seconds": int(max(0, time.time() - a.activity)) if a.activity else None,
             "confirmed": a.confirmed,
+            "transcript": transcript_ref(a),
         }
         for a in agents
     ], indent=2, ensure_ascii=False)
@@ -1054,8 +1074,9 @@ class Picker:
         rule = self.paint("─" * budget, DIM)
         lines.append(rule)
 
-        # Fixed columns: hotkey, cursor, status glyph and status, then the
-        # agent kind and age when there is room. On a narrow terminal the
+        # Fixed columns: cursor, status glyph and status, then the agent kind
+        # and age when there is room. The numeric shortcut rides immediately
+        # before the name, where the eye already is. On a narrow terminal the
         # status is abbreviated (working -> wor) instead of being cut in the
         # middle, and the kind/age columns go first.
         if budget >= 66:
@@ -1065,8 +1086,8 @@ class Picker:
         else:
             show_kind, show_age, status_w = False, False, 3
         target_w = 12 if budget >= 50 else 10
-        base = 7 + status_w + (9 if show_kind else 0) + (5 if show_age else 0) \
-            + target_w + 2
+        base = 5 + status_w + (9 if show_kind else 0) + (5 if show_age else 0) \
+            + target_w + 5
         name_w = max(6, min(40, budget - base - 12))
         visible = max(1, height - 5)
         if len(self.agents) > visible:
@@ -1104,12 +1125,12 @@ class Picker:
             path = short_path(a.pane.path)
 
             hot_text = hot if selected or hot == " " else self.paint(hot, DIM)
-            line = f" {hot_text} {mark} {glyph} {status}"
+            line = f" {mark} {glyph} {status}"
             if show_kind:
                 line += f" {kind}"
             if show_age:
                 line += f" {age}"
-            line += f"  {target} {name}"
+            line += f"  {target} {hot_text} {name}"
             room = budget - cell_width(strip_ansi(line)) - 2
             if room > 10:
                 line += "  " + self.paint(truncate(path, room), DIM)
