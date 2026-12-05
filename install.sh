@@ -40,6 +40,17 @@ fi
 
 touch ~/.ssh/private_config
 
+# conform.nvim uses prettier for Markdown/JSON/YAML/CSS/HTML/TS.
+if ! command -v prettier >/dev/null 2>&1; then
+  echo ""
+  echo "==> Installing prettier..."
+  if command -v brew >/dev/null 2>&1; then
+    brew install prettier
+  elif command -v npm >/dev/null 2>&1; then
+    npm install -g prettier
+  fi
+fi
+
 # mason.nvim needs Node.js for the npm-based language servers.
 if ! command -v node >/dev/null 2>&1; then
   echo ""

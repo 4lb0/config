@@ -116,6 +116,32 @@ local function setup_mason()
   end
 end
 
+local function setup_format()
+  local ok, conform = pcall(require, 'conform')
+  if not ok then
+    return
+  end
+  conform.setup({
+    formatters_by_ft = {
+      markdown = { 'prettier' },
+      ['markdown.mdx'] = { 'prettier' },
+      json = { 'prettier' },
+      jsonc = { 'prettier' },
+      yaml = { 'prettier' },
+      css = { 'prettier' },
+      scss = { 'prettier' },
+      less = { 'prettier' },
+      html = { 'prettier' },
+      javascript = { 'prettier' },
+      javascriptreact = { 'prettier' },
+      typescript = { 'prettier' },
+      typescriptreact = { 'prettier' },
+      vue = { 'prettier' },
+      graphql = { 'prettier' },
+    },
+  })
+end
+
 local function setup_lsp()
   local capabilities = require('cmp_nvim_lsp').default_capabilities()
 
@@ -217,9 +243,14 @@ local function setup_lsp()
   end
 
   vim.api.nvim_create_user_command('Format', function()
+    local ok, conform = pcall(require, 'conform')
+    if ok then
+      conform.format({ async = true, lsp_format = 'fallback' })
+      return
+    end
     local clients = vim.lsp.get_clients({ bufnr = 0, method = 'textDocument/formatting' })
     if #clients == 0 then
-      vim.notify('No LSP formatter for ' .. vim.bo.filetype, vim.log.levels.WARN)
+      vim.notify('No formatter for ' .. vim.bo.filetype, vim.log.levels.WARN)
       return
     end
     vim.lsp.buf.format({ async = true })
@@ -301,6 +332,7 @@ function M.setup()
   })
   setup_mason()
   setup_cmp()
+  setup_format()
   setup_lsp()
 end
 
