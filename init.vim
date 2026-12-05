@@ -32,6 +32,18 @@ call plug#end()
 
 colorscheme dracula
 
+" fzf file finder
+" Without FZF_DEFAULT_COMMAND, :Files falls back to fzf's built-in walker,
+" whose defaults (--walker=file,follow,hidden) list every hidden file, follow
+" symlinks and only skip .git/node_modules: slow and noisy on big trees.
+" ripgrep is much faster and honours .gitignore. Note that 'wildignore' does
+" NOT affect fzf, it only drives Vim's own completion.
+if executable('rg')
+  let $FZF_DEFAULT_COMMAND = "rg --files --hidden --glob '!.git' --glob '!.DS_Store' --glob '!._*'"
+else
+  let $FZF_DEFAULT_COMMAND = 'find . -type f -not -path "*/.git/*"'
+endif
+
 " Lightline
 set showtabline=2
 set noshowmode
