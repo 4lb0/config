@@ -1,5 +1,5 @@
 #!/bin/sh
-# Attach to the most recent tmux session, or start one if the server is down.
+# Attach to the most recent tmux session, creating one if needed.
 # iTerm2 runs profile commands with a minimal PATH, so resolve tmux explicitly.
 
 TMUX_BIN=$(command -v tmux 2>/dev/null)
@@ -7,6 +7,17 @@ TMUX_BIN=$(command -v tmux 2>/dev/null)
 
 # A client started from inside tmux would refuse to nest; drop its markers.
 unset TMUX TMUX_PANE
+
+# No server yet: start it headless and give tmux-continuum a moment to restore
+# the saved sessions, so we attach to the real one instead of a fresh session.
+if ! "$TMUX_BIN" list-sessions >/dev/null 2>&1; then
+  "$TMUX_BIN" start-server 2>/dev/null
+  i=0
+  while [ "$i" -lt 10 ] && ! "$TMUX_BIN" list-sessions >/dev/null 2>&1; do
+    sleep 0.5
+    i=$((i + 1))
+  done
+fi
 
 if "$TMUX_BIN" attach-session; then
   exit 0

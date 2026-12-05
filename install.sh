@@ -19,6 +19,10 @@ if command -v defaults >/dev/null 2>&1; then
   mkdir -p "$CONFIG_PATH/iterm2"
   defaults write com.googlecode.iterm2 PrefsCustomFolder -string "$CONFIG_PATH/iterm2"
   defaults write com.googlecode.iterm2 LoadPrefsFromCustomFolder -bool true
+  # Remove tmux-continuum's boot agent: it opens Terminal.app at login. iTerm2
+  # starts tmux by itself through bin/tmux-attach (see .tmux.conf).
+  launchctl bootout "gui/$(id -u)/Tmux.Start.plist" 2>/dev/null
+  rm -f ~/Library/LaunchAgents/Tmux.Start.plist
 fi
 ln -sf $CONFIG_PATH/ssh_config ~/.ssh/config
 ln -sf $CONFIG_PATH/.prettierrc ~/.prettierrc
