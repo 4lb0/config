@@ -1,5 +1,8 @@
 let mapleader = ","
 
+" No mapping-tip popup on startup (mapping-tips.lua still answers :MapTips).
+let g:mapping_tips = 0
+
 set termguicolors
 
 call plug#begin('~/.vim/plugged')
@@ -168,6 +171,8 @@ set scrolloff=8 " keep 8 lines of context above/below the cursor
 set sidescrolloff=8 " same as scrolloff, for horizontal scrolling
 set backspace=indent,eol,start " backspace may delete indent, the line break and pre-insert text
 set timeoutlen=400 " ms to wait for a mapping/leader sequence to complete before splitting the keys
+set ttimeoutlen=10 " ms to wait for terminal key codes: makes Esc/Alt snappy
+set synmaxcol=500 " stop syntax parsing on very long (minified) lines
 
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
 " => Search
