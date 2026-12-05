@@ -79,14 +79,14 @@ let g:lightline#bufferline#unnamed = '[No Name]'
 let g:lightline = {
       \   'colorscheme': 'darcula',
       \   'active': {
-      \    'left': [ [ 'mode', 'paste' ], ['readonly', 'filename', 'modified' ], [ 'cocstatus', 'currentfunction' ] ]
+      \    'left': [ [ 'mode', 'paste' ], ['readonly', 'filename', 'modified' ], [ 'lspstatus', 'currentfunction' ] ]
       \   },
       \   'tabline': {
       \    'left': [ ['buffers'] ],
       \    'right': [ ['close'] ]
       \   },
       \   'component_function': {
-      \    'cocstatus': 'LspStatus',
+      \    'lspstatus': 'LspStatus',
       \    'currentfunction': 'LspCurrentFunction'
       \   },
       \   'component_expand': {
