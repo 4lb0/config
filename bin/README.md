@@ -89,3 +89,10 @@ current session or another one.
 ```
 
 Environment overrides: `SESSION_LS_OPENCODE_DB`, `SESSION_LS_CLAUDE_DIR`.
+
+## Status bar counters
+
+`~/bin/sessions-count` reuses the same discovery code and prints the three
+counters (`3 W  1 B  4 I`) with their colors, for a tmux `#()` segment. It is
+installed by `install.sh` and wired into `status-right` in `.tmux.conf`; it
+prints nothing when no agent is running.

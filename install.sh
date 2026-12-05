@@ -39,6 +39,7 @@ ln -sf $CONFIG_PATH/zsh ~/.config/zsh
 mkdir -p ~/bin
 ln -sf $CONFIG_PATH/bin/sessions-ls ~/bin/sessions-ls
 ln -sf $CONFIG_PATH/bin/sessions-ls ~/bin/sl
+ln -sf $CONFIG_PATH/bin/sessions-count ~/bin/sessions-count
 ln -sf $CONFIG_PATH/bin/tmux-attach ~/bin/tmux-attach
 
 P10K_DIR="$HOME/.powerlevel10k"
