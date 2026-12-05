@@ -224,9 +224,9 @@ endfunction
 " Sync: git add . + commit "wip" + pull --rebase + push, in the background
 nnoremap <leader>s :call GitSync()<CR>
 " Fuzzy-find files in the project
-nnoremap <silent> <leader>f :Files<CR>
+nnoremap <silent> <leader>g :Files<CR>
 " Format the current buffer through the LSP
-nnoremap <silent> <leader>F :Format<CR>
+nnoremap <silent> <leader>f :Format<CR>
 " Fuzzy-find lines in the current buffer
 nnoremap <silent> <leader>l :Lines<CR>
 " Grep the word under the cursor (fzf's Ag)
