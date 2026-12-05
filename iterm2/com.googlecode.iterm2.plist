@@ -978,7 +978,7 @@ Generate terminal commands for macOS without explanations. Output only the comma
 			<key>Columns</key>
 			<integer>80</integer>
 			<key>Command</key>
-			<string>tmux attach || tmux new-session</string>
+			<string>/Users/albo/bin/tmux-attach</string>
 			<key>Cursor Color</key>
 			<dict>
 				<key>Alpha Component</key>
