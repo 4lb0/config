@@ -44,6 +44,12 @@ else
   let $FZF_DEFAULT_COMMAND = 'find . -type f -not -path "*/.git/*"'
 endif
 
+" fzf.vim 0.74+ opens fzf in a tmux floating pane on tmux >= 3.7 (its new
+" default layout). That popup is centered, but closing it makes tmux repaint
+" the whole pane underneath and resizing it hitches. Pin the layout to
+" Neovim's floating window: same centered 90%x60% modal, drawn by Neovim.
+let g:fzf_layout = { 'window': { 'width': 0.9, 'height': 0.6 } }
+
 " Lightline
 set showtabline=2
 set noshowmode
