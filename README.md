@@ -40,3 +40,6 @@ git clone git@github.com:4lb0/config.git ~/config
 cd ~/config
 ./install.sh
 ```
+
+iTerm2 preferences live in `iterm2/` and are kept in sync through iTerm2's
+custom preferences folder (configured by `install.sh`).

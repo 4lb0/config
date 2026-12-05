@@ -13,6 +13,13 @@ ln -sf $CONFIG_PATH/.tmux.conf ~/.tmux.conf
 ln -sf $CONFIG_PATH/.p10k.zsh ~/.p10k.zsh
 [ -L ~/.local/share/konsole ] && rm ~/.local/share/konsole
 ln -sf $CONFIG_PATH/konsole ~/.local/share/konsole
+# iTerm2 (macOS) can't follow a symlinked plist in ~/Library/Preferences, so use
+# its built-in custom preferences folder feature pointed at the repo instead.
+if command -v defaults >/dev/null 2>&1; then
+  mkdir -p "$CONFIG_PATH/iterm2"
+  defaults write com.googlecode.iterm2 PrefsCustomFolder -string "$CONFIG_PATH/iterm2"
+  defaults write com.googlecode.iterm2 LoadPrefsFromCustomFolder -bool true
+fi
 ln -sf $CONFIG_PATH/ssh_config ~/.ssh/config
 ln -sf $CONFIG_PATH/.prettierrc ~/.prettierrc
 mkdir -p ~/.config/opencode
