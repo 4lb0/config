@@ -21,15 +21,18 @@ for f in keybindings completion directories history misc z; do
   source "$HOME/.config/zsh/$f.zsh"
 done
 
-# NVM setup
+# NVM setup (lazy). Sourcing nvm.sh costs ~200ms on every shell, and node
+# already comes from Homebrew, so load it only when `nvm` is first used.
 export NVM_DIR="$HOME/.nvm"
-if command -v brew >/dev/null 2>&1; then
-  [ -s "$(brew --prefix nvm)/nvm.sh" ] && \. "$(brew --prefix nvm)/nvm.sh" --no-use
-  [ -s "$(brew --prefix nvm)/bash_completion" ] && \. "$(brew --prefix nvm)/bash_completion"  # This loads nvm bash_completion
-elif [ -s "$NVM_DIR/nvm.sh" ]; then
-  \. "$NVM_DIR/nvm.sh" --no-use
-  [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"
-fi
+nvm() {
+  unfunction nvm 2>/dev/null
+  local f
+  for f in /opt/homebrew/opt/nvm/nvm.sh /usr/local/opt/nvm/nvm.sh "$NVM_DIR/nvm.sh"; do
+    [[ -s $f ]] && { source "$f" --no-use; break; }
+  done
+  (( $+functions[nvm] )) || { print -u2 'nvm: not installed'; return 127 }
+  nvm "$@"
+}
 
 # User configuration
 if [[ -n $SSH_CONNECTION ]]; then
