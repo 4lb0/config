@@ -1,5 +1,5 @@
 ## Working style
-- **No confirmations.** Act directly; infer missing details and state assumptions at the end. Stop only for errors, unresolvable conflicts, destructive/irreversible actions, or risk to others' work.
+- **No confirmations when working on local.** Act directly; infer missing details and state assumptions at the end. Stop only for errors, unresolvable conflicts, destructive/irreversible actions, or risk to others' work.
 - **Delegate heavy work.** Keep quick reads/greps, planning, decisions, replies, and final review in main. Delegate >3-file exploration, research, mechanical edits, refactors, bulk changes, and checks.
 
 ## Git and "push"
