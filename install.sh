@@ -39,9 +39,14 @@ ln -sf $CONFIG_PATH/zsh ~/.config/zsh
 mkdir -p ~/bin
 ln -sf $CONFIG_PATH/bin/sessions-ls ~/bin/sessions-ls
 ln -sf $CONFIG_PATH/bin/sessions-ls ~/bin/sl
-# Optional native collector for sessions-ls (built from the sessions-ls repo).
-if [ -x "$HOME/self/sessions-ls/build/sl-fast" ]; then
-  ln -sf "$HOME/self/sessions-ls/build/sl-fast" ~/bin/sl-fast
+# bin/ contains symlinks into ~/self/sessions-ls (source + build/ binaries).
+if [ -x "$CONFIG_PATH/bin/sl-fast" ]; then
+  ln -sf $CONFIG_PATH/bin/sl-fast ~/bin/sl-fast
+fi
+if [ -x "$CONFIG_PATH/bin/tlock" ]; then
+  mkdir -p ~/.local/bin
+  ln -sf $CONFIG_PATH/bin/tlock ~/bin/tlock
+  ln -sf $CONFIG_PATH/bin/tlock ~/.local/bin/tlock
 fi
 # sessions-count is now `sessions-ls count`; remove the old standalone script.
 rm -f ~/bin/sessions-count
