@@ -32,7 +32,7 @@ import unicodedata
 from datetime import datetime, timezone
 from dataclasses import dataclass
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 
 HOME = os.path.expanduser("~")
 OPENCODE_DB = os.environ.get(
@@ -1047,6 +1047,14 @@ def short_path(path: str) -> str:
     return path
 
 
+# The tmux status-bar counters (``sessions-ls --count``). Colors match the
+# statuses the picker uses, and stay hardcoded because tmux needs literal
+# ``#[fg=...]`` markup, not terminal escapes.
+COUNT_COLORS = {"working": "#50fa7b", "blocked": "#ff5555", "idle": "#6272a4"}
+COUNT_LABELS = {"working": "W", "blocked": "B", "idle": "I"}
+COUNT_BLOCKED = ("question", "approval")
+
+
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -1140,6 +1148,40 @@ def plain(agents: list[Agent], header: bool = False, color: bool | None = None) 
             line += "  " + path
         lines.append(line.rstrip())
     return "\n".join(lines)
+
+
+def counters(agents: list[Agent]) -> str:
+    """tmux ``#()`` segment with the working / blocked / idle counters.
+
+    The background and padding are part of the segment so a caller only has
+    to concatenate it. Returns an empty string when no agent is running,
+    because a status bar must stay silent instead of showing ``0 W 0 B 0 I``.
+    """
+    if not agents:
+        return ""
+    tally = {"working": 0, "blocked": 0, "idle": 0}
+    for agent in agents:
+        if agent.status == "working":
+            tally["working"] += 1
+        elif agent.status in COUNT_BLOCKED:
+            tally["blocked"] += 1
+        else:
+            tally["idle"] += 1
+    body = "  ".join(
+        f"#[fg={COUNT_COLORS[name]}]{count} {COUNT_LABELS[name]}"
+        for name, count in tally.items()
+    )
+    return f"#[bg=#282a36]  {body}  "
+
+
+def print_counters() -> int:
+    """Status-bar entry point: never fail, never break the tmux bar."""
+    try:
+        agents = collect(OpenCodeIndex(), ClaudeIndex(), PiIndex())
+        sys.stdout.write(counters(agents))
+    except Exception:
+        return 0
+    return 0
 
 
 def transcript_ref(agent: Agent) -> dict | None:
@@ -1625,9 +1667,16 @@ def main(argv: list[str] | None = None) -> int:
                         help="plain mode: reprint the list every N seconds")
     parser.add_argument("--interval", type=float, default=1.0, metavar="SECONDS",
                         help="interactive refresh interval (default: 1s)")
+    parser.add_argument("--count", action="store_true",
+                        help="print the tmux status-bar agent counters and exit")
     parser.add_argument("--version", action="version", version=f"sessions-ls {VERSION}")
     parser.add_argument("extra", nargs="*", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+
+    # ``sessions-ls count`` is the same as ``sessions-ls --count``: a thin
+    # replacement for the old standalone sessions-count script.
+    if args.count or (args.extra and args.extra[0] == "count"):
+        return print_counters()
 
     if not shutil.which("tmux"):
         print("sessions-ls: tmux not found", file=sys.stderr)
