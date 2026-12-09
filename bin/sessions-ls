@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """sessions-ls — list terminal coding agents running in tmux panes.
 
-Shows every opencode / claude process that owns a tmux pane, with its session
-name, its status (working / awaiting / approval) and where it lives.
+Shows every opencode / claude / pi process that owns a tmux pane, with its
+session name, its status (working / awaiting / approval) and where it lives.
 
 Interactive picker (when stdout and stdin are a TTY): arrows/jk to move,
 1-9 and 0 to jump straight to one of the first ten rows, / to filter,
@@ -32,7 +32,7 @@ import unicodedata
 from datetime import datetime, timezone
 from dataclasses import dataclass
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 
 HOME = os.path.expanduser("~")
 OPENCODE_DB = os.environ.get(
@@ -40,6 +40,9 @@ OPENCODE_DB = os.environ.get(
 )
 CLAUDE_PROJECTS = os.environ.get(
     "SESSION_LS_CLAUDE_DIR", os.path.join(HOME, ".claude/projects")
+)
+PI_SESSIONS = os.environ.get(
+    "SESSION_LS_PI_DIR", os.path.join(HOME, ".pi/agent/sessions")
 )
 
 SEP = "\x1f"
@@ -65,6 +68,13 @@ OPENCODE_NON_TUI = {
 CLAUDE_NON_TUI = {
     "-p", "--print", "--version", "-v", "mcp", "doctor", "update", "install",
     "config", "setup-token",
+}
+PI_SUBCOMMANDS = {
+    "install", "remove", "uninstall", "update", "list", "config", "auth", "mcp",
+}
+PI_NON_TUI = {
+    "-p", "--print", "--export", "--list-models", "--version", "-v", "--help",
+    "-h",
 }
 
 SKIP_TYPES = {
@@ -146,6 +156,7 @@ class Agent:
     activity: float          # epoch seconds of last observed activity
     session_id: str = ""
     confirmed: bool = True   # False when the session was guessed
+    transcript_path: str = ""
 
 
 @dataclass
@@ -228,6 +239,15 @@ def looks_like_tui(proc: Proc) -> bool:
         return not any(a in OPENCODE_NON_TUI for a in args if not a.startswith("-"))
     if base == "claude":
         return not any(a in CLAUDE_NON_TUI for a in args)
+    if base == "pi":
+        if args and args[0] in PI_SUBCOMMANDS:
+            return False
+        for i, arg in enumerate(args):
+            if arg == "--mode" and i + 1 < len(args) and args[i + 1] != "text":
+                return False
+            if arg.startswith("--mode=") and arg.split("=", 1)[1] != "text":
+                return False
+        return not any(a in PI_NON_TUI for a in args)
     return False
 
 
@@ -558,6 +578,194 @@ class ClaudeIndex:
         ]
 
 
+# --------------------------------------------------------------------------
+# pi sessions
+# --------------------------------------------------------------------------
+
+def pi_project_dir(path: str, walk_up: bool = False) -> str | None:
+    """Session folder for *path*: ``--munged-cwd--``.
+
+    Pi keys sessions by the exact cwd a session was created in, so the lookup
+    is exact too (``walk_up`` stays available for callers that need a parent).
+    """
+    def munge(p: str) -> str:
+        return re.sub(r"[/\\:]", "-", p.lstrip("/\\"))
+
+    p = os.path.realpath(path)
+    while True:
+        cand = os.path.join(PI_SESSIONS, f"--{munge(p)}--")
+        if os.path.isdir(cand):
+            return cand
+        if not walk_up or p == "/" or not p:
+            return None
+        p = os.path.dirname(p)
+
+
+def message_text(message: dict) -> str:
+    content = message.get("content")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = [block.get("text") or "" for block in content
+                 if isinstance(block, dict) and block.get("type") == "text"]
+        return " ".join(part for part in parts if part)
+    return ""
+
+
+def pi_status(entry: dict) -> str:
+    """Status implied by one session entry, or "" when it says nothing."""
+    etype = entry.get("type")
+    if etype in ("compaction", "branch_summary"):
+        return "working"
+    if etype != "message":
+        return ""
+    message = entry.get("message") or {}
+    role = message.get("role")
+    if role == "assistant":
+        stop = message.get("stopReason")
+        if stop in ("stop", "endTurn", "end", "stop_sequence",
+                    "error", "aborted", "interrupted", "canceled", "cancelled"):
+            return "awaiting"
+        # None while streaming, "toolUse" while a tool runs, "length" when
+        # the answer was cut: in all of those pi is still busy.
+        return "working"
+    if role in ("user", "toolResult", "custom"):
+        return "working"
+    return ""
+
+
+class PiIndex:
+    """Reads pi session JSONL transcripts for name, status and activity."""
+
+    MAX_HEAD = 64 * 1024
+    MAX_TAIL = 256 * 1024
+
+    def __init__(self):
+        self.cache: dict[str, tuple[tuple, dict]] = {}
+
+    @staticmethod
+    def _read(path: str, limit: int, from_end: bool) -> list[str]:
+        try:
+            size = os.path.getsize(path)
+            with open(path, "rb") as fh:
+                if from_end and size > limit:
+                    fh.seek(size - limit)
+                    lines = fh.read().decode("utf-8", "replace").splitlines()[1:]
+                else:
+                    lines = fh.read(limit).decode("utf-8", "replace").splitlines()
+                    if size > limit:
+                        lines = lines[:-1]   # last line may be cut
+            return lines
+        except OSError:
+            return []
+
+    @staticmethod
+    def _entry(line: str) -> dict:
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            return {}
+        return entry if isinstance(entry, dict) else {}
+
+    def info(self, path: str) -> dict:
+        try:
+            st = os.stat(path)
+        except OSError:
+            return {}
+        key = (st.st_mtime_ns, st.st_size)
+        cached = self.cache.get(path)
+        if cached is not None and cached[0] == key:
+            return cached[1]
+
+        header: dict = {}
+        name = ""
+        first_user = ""
+        for line in self._read(path, self.MAX_HEAD, from_end=False):
+            entry = self._entry(line)
+            if not entry:
+                continue
+            etype = entry.get("type")
+            if etype == "session" and not header:
+                header = entry
+            elif etype == "session_info" and not name:
+                name = (entry.get("name") or "").strip()
+            elif etype == "message" and not first_user:
+                message = entry.get("message") or {}
+                if message.get("role") == "user":
+                    first_user = message_text(message).strip()
+                    first_user = first_user.splitlines()[0][:80] if first_user else ""
+
+        status = ""
+        activity = st.st_mtime
+        last_ts = 0.0
+        for line in reversed(self._read(path, self.MAX_TAIL, from_end=True)):
+            entry = self._entry(line)
+            if not entry:
+                continue
+            ts = parse_iso(entry.get("timestamp") or "")
+            if last_ts == 0.0 and ts:
+                last_ts = ts
+            if status:
+                continue
+            if entry.get("type") == "session_info":
+                name = name or (entry.get("name") or "").strip()
+                continue
+            status = pi_status(entry)
+
+        if last_ts:
+            activity = max(activity, last_ts)
+        if not status:
+            status = "working" if time.time() - st.st_mtime < 90 else "awaiting"
+        elif status == "working" and time.time() - activity > 2 * 3600:
+            # A "working" flag left behind by a killed or abandoned turn.
+            status = "awaiting"
+
+        session_id = header.get("id") or ""
+        if not session_id:
+            stem = os.path.basename(path).removesuffix(".jsonl")
+            session_id = stem.split("_", 1)[-1]
+        created = parse_iso(header.get("timestamp") or "") or \
+            (getattr(st, "st_birthtime", 0.0) or st.st_mtime)
+
+        data = {
+            "id": session_id,
+            "title": name or first_user,
+            "status": status,
+            "activity": activity,
+            "created": created,
+            "path": path,
+        }
+        self.cache[path] = (key, data)
+        return data
+
+    def recent(self, project_dir: str, limit: int = 12) -> list[tuple[str, dict]]:
+        try:
+            names = [n for n in os.listdir(project_dir) if n.endswith(".jsonl")]
+        except OSError:
+            return []
+        paths = [os.path.join(project_dir, n) for n in names]
+        paths.sort(key=lambda p: stat_mtime(p), reverse=True)
+        out = []
+        for p in paths[:limit]:
+            info = self.info(p)
+            if info:
+                out.append((p, info))
+        return out
+
+    def candidates(self, project_dir: str) -> list[dict]:
+        return [
+            {
+                "id": info["id"],
+                "title": info.get("title") or "",
+                "status": info.get("status") or "awaiting",
+                "activity": info.get("activity") or 0.0,
+                "created": info.get("created") or 0.0,
+                "path": info.get("path") or "",
+            }
+            for _path, info in self.recent(project_dir)
+        ]
+
+
 def stat_mtime(path: str) -> float:
     try:
         return os.path.getmtime(path)
@@ -577,14 +785,26 @@ def parse_iso(ts: str) -> float:
 # collection
 # --------------------------------------------------------------------------
 
-def pane_hint(kind: str, title: str) -> str:
+def pane_hint(kind: str, title: str, path: str = "") -> str:
     """Session title advertised by the pane title, or "" when it has none."""
-    title = title or ""
+    title = (title or "").strip()
     if kind == "opencode":
         for prefix in ("OC | ", "OC |"):
             if title.startswith(prefix):
                 return title[len(prefix):].strip()
         return ""
+    if kind == "pi":
+        # "π - <name> - <dir>" once the session has a name, "π - <dir>" before.
+        prefix = "π - "
+        if not title.startswith(prefix):
+            return ""
+        rest = title[len(prefix):].strip()
+        base = os.path.basename(os.path.normpath(path)) if path else ""
+        if base and rest == base:
+            return ""
+        if base and rest.endswith(" - " + base):
+            rest = rest[:-len(base) - 3].strip()
+        return rest
     hint = re.sub(r"^[^\w]+", "", title).strip()
     return "" if hint in ("", "Claude Code") else hint
 
@@ -600,8 +820,12 @@ def hint_matches(title: str, hint: str) -> bool:
 
 def session_arg(proc: Proc, kind: str) -> str:
     """Session id passed explicitly on the agent command line."""
-    flags = ("-s", "--session") if kind == "opencode" else \
-        ("-r", "--resume", "--session-id")
+    if kind == "opencode":
+        flags = ("-s", "--session")
+    elif kind == "pi":
+        flags = ("--session", "--session-id", "--fork")
+    else:
+        flags = ("-r", "--resume", "--session-id")
     argv = proc.argv[1:]
     for i, arg in enumerate(argv):
         for flag in flags:
@@ -611,6 +835,22 @@ def session_arg(proc: Proc, kind: str) -> str:
             if arg.startswith(flag + "="):
                 return arg[len(flag) + 1:]
     return ""
+
+
+def pi_continues(proc: Proc) -> bool:
+    """``pi -c`` / ``pi --continue`` reopens the newest session in the cwd."""
+    argv = proc.argv[1:]
+    # ``-c`` can carry an attached value in other CLIs; pi's is a bare flag.
+    return "-c" in argv or "--continue" in argv
+
+
+def session_matches(cand: dict, sid: str) -> bool:
+    """Exact id, session file path, or the unique id prefix pi accepts."""
+    if not sid:
+        return False
+    if cand["id"] == sid or cand.get("path") == sid:
+        return True
+    return len(sid) >= 4 and cand["id"].startswith(sid)
 
 
 def match_group(members: list[tuple[Pane, Proc]], kind: str,
@@ -629,7 +869,7 @@ def match_group(members: list[tuple[Pane, Proc]], kind: str,
     pending: list[tuple[Pane, Proc]] = []
     for pane, proc in members:
         sid = session_arg(proc, kind)
-        hit = next((c for c in everything if sid and c["id"] == sid), None)
+        hit = next((c for c in everything if session_matches(c, sid)), None)
         if hit is not None and hit["id"] not in used:
             out[pane.pane_id] = (hit, True)
             used.add(hit["id"])
@@ -638,7 +878,13 @@ def match_group(members: list[tuple[Pane, Proc]], kind: str,
 
     unmatched: list[tuple[Pane, Proc, str]] = []
     for pane, proc in pending:
-        hint = pane_hint(kind, pane.title)
+        if kind == "pi" and pi_continues(proc) and local:
+            hit = next((c for c in local if c["id"] not in used), None)
+            if hit is not None:
+                out[pane.pane_id] = (hit, True)
+                used.add(hit["id"])
+                continue
+        hint = pane_hint(kind, pane.title, pane.path)
         hit = None
         if hint:
             for pool in (local, everything):
@@ -688,7 +934,9 @@ def match_group(members: list[tuple[Pane, Proc]], kind: str,
     return out
 
 
-def collect(opencode: OpenCodeIndex, claude: ClaudeIndex) -> list[Agent]:
+def collect(opencode: OpenCodeIndex, claude: ClaudeIndex,
+            pi: PiIndex | None = None) -> list[Agent]:
+    pi = pi if pi is not None else PiIndex()
     opencode.refresh()
     panes = agents_in_panes(list_panes())
 
@@ -704,15 +952,36 @@ def collect(opencode: OpenCodeIndex, claude: ClaudeIndex) -> list[Agent]:
             local = opencode.local(directory)
             matched.update(match_group(members, kind, local, opencode.sessions,
                                        claimed))
+        elif kind == "pi":
+            project = pi_project_dir(directory)
+            local = pi.candidates(project) if project else []
+            matched.update(match_group(members, kind, local, local, claimed))
         else:
             project = claude_project_dir(directory)
             local = claude.candidates(project) if project else []
             matched.update(match_group(members, kind, local, local, claimed))
 
+    # pi rewrites its argv ("pi", flags gone), so ``pi -c`` / ``pi --resume``
+    # leave no trace on the command line, and the resumed file is untouched
+    # until the next message. With a single pi pane in the directory the
+    # newest session there is the one it opened; mark it as a guess.
+    for (kind, directory), members in groups.items():
+        if kind != "pi" or len(members) != 1:
+            continue
+        pane, _proc = members[0]
+        if matched.get(pane.pane_id, (None, False))[0] is not None:
+            continue
+        project = pi_project_dir(directory)
+        local = pi.candidates(project) if project else []
+        free = [c for c in local if c["id"] not in claimed]
+        if free:
+            matched[pane.pane_id] = (free[0], False)
+            claimed.add(free[0]["id"])
+
     agents: list[Agent] = []
     for pane, kind, proc in panes:
         pdir = pane.path or os.getcwd()
-        hint = pane_hint(kind, pane.title)
+        hint = pane_hint(kind, pane.title, pane.path)
         session, confirmed = matched.get(pane.pane_id, (None, False))
 
         if session is not None:
@@ -721,15 +990,17 @@ def collect(opencode: OpenCodeIndex, claude: ClaudeIndex) -> list[Agent]:
             status = session.get("status") or "awaiting"
             activity = session.get("activity") or 0.0
             sid = session.get("id") or ""
+            transcript = session.get("path") or ""
         else:
             name = hint or "new session"
             status = "unknown"
             activity = proc.started or stat_mtime(pdir)
-            sid = ""
+            sid = transcript = ""
 
         agents.append(Agent(
             pane=pane, kind=kind, name=name, status=status,
             activity=activity, session_id=sid, confirmed=confirmed,
+            transcript_path=transcript,
         ))
 
     # Interactive dialogs outrank "working"/"unknown": a visible permission
@@ -885,6 +1156,11 @@ def transcript_ref(agent: Agent) -> dict | None:
     if agent.kind == "opencode":
         return {"kind": "sqlite", "path": OPENCODE_DB,
                 "session_id": agent.session_id}
+    if agent.kind == "pi":
+        path = agent.transcript_path
+        if not path or not os.path.exists(path):
+            return None
+        return {"kind": "jsonl", "path": path, "session_id": agent.session_id}
     return None
 
 
@@ -945,9 +1221,11 @@ def agent_matches(agent: Agent, query: str) -> bool:
 # --------------------------------------------------------------------------
 
 class Picker:
-    def __init__(self, opencode: OpenCodeIndex, claude: ClaudeIndex, interval: float = 1.0):
+    def __init__(self, opencode: OpenCodeIndex, claude: ClaudeIndex,
+                 pi: PiIndex, interval: float = 1.0):
         self.opencode = opencode
         self.claude = claude
+        self.pi = pi
         self.interval = interval
         self.all_agents: list[Agent] = []
         self.agents: list[Agent] = []
@@ -989,7 +1267,7 @@ class Picker:
         self.cursor = max(0, min(self.cursor, len(self.agents) - 1))
 
     def refresh(self) -> None:
-        self.all_agents = collect(self.opencode, self.claude)
+        self.all_agents = collect(self.opencode, self.claude, self.pi)
         self.apply_filter()
         if self.selected_pane:
             for i, a in enumerate(self.agents):
@@ -1147,7 +1425,7 @@ class Picker:
             if self.query:
                 lines.append(f"  no matches for /{truncate(self.query, budget - 18)}")
             else:
-                lines.append("  no running opencode/claude panes found")
+                lines.append("  no running opencode/claude/pi panes found")
 
         lines.append(rule)
         if self.searching:
@@ -1360,6 +1638,7 @@ def main(argv: list[str] | None = None) -> int:
 
     opencode = OpenCodeIndex()
     claude = ClaudeIndex()
+    pi = PiIndex()
 
     interactive = (
         not args.plain and not args.json and not args.watch
@@ -1368,16 +1647,16 @@ def main(argv: list[str] | None = None) -> int:
 
     if interactive:
         interval = max(0.05, args.interval)
-        return Picker(opencode, claude, interval).run()
+        return Picker(opencode, claude, pi, interval).run()
 
     if args.json:
-        print(as_json(collect(opencode, claude)))
+        print(as_json(collect(opencode, claude, pi)))
         return 0
 
     if args.watch:
         try:
             while True:
-                text = plain(collect(opencode, claude), header=args.header)
+                text = plain(collect(opencode, claude, pi), header=args.header)
                 if sys.stdout.isatty():
                     sys.stdout.write("\x1b[H\x1b[J")
                 print(text, flush=True)
@@ -1385,7 +1664,7 @@ def main(argv: list[str] | None = None) -> int:
         except KeyboardInterrupt:
             return 0
 
-    text = plain(collect(opencode, claude), header=args.header)
+    text = plain(collect(opencode, claude, pi), header=args.header)
     if text:
         print(text)
     return 0

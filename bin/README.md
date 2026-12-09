@@ -1,6 +1,6 @@
 # sessions-ls
 
-List every terminal coding agent (opencode, claude) running in a tmux pane,
+List every terminal coding agent (opencode, claude, pi) running in a tmux pane,
 with its session name and status, and jump straight to the pane.
 
 Installed from this repo by `install.sh` as `~/bin/sessions-ls`, plus the short
@@ -49,8 +49,9 @@ awaiting claude   pausa:4.1  6h      Sincronización de datos del tablero  ~/wor
 ## How it works
 
 * **Panes**: `tmux list-panes -a` gives pane id, pid, title and cwd.
-* **Processes**: `ps` finds interactive `opencode` / `claude` processes and
-  maps them to a pane through their parent chain (`TMUX_PANE` as a fallback).
+* **Processes**: `ps` finds interactive `opencode` / `claude` / `pi` processes
+  and maps them to a pane through their parent chain (`TMUX_PANE` as a
+  fallback).
 * **opencode sessions**: read-only SQLite on
   `~/.local/share/opencode/opencode.db` (`session_v2`). The pane title is
   `OC | <session title>`, so the title (plus the pane cwd) identifies the
@@ -58,6 +59,12 @@ awaiting claude   pausa:4.1  6h      Sincronización de datos del tablero  ~/wor
 * **claude sessions**: transcripts in `~/.claude/projects/<munged-cwd>/*.jsonl`.
   The last `ai-title` entry matches the pane title; the last real transcript
   entry tells whether the turn ended.
+* **pi sessions**: JSONL files in `~/.pi/agent/sessions/--<munged-cwd>--/`.
+  The header carries the id and cwd, `session_info` carries the name, and the
+  last assistant message's `stopReason` tells whether the turn ended. The pane
+  title is `π - <name> - <dir>` when the session has a name; without one, the
+  newest session in the directory is shown as a marked guess when it is the
+  only pi pane there (`pi -c` is invisible in `ps`: pi rewrites its argv).
 * **prompts**: the bottom lines of the pane are checked for permission
   prompts (`approval`) and interactive question dialogs (`question`).
 
@@ -88,7 +95,8 @@ current session or another one.
 --interval SECONDS interactive refresh interval (default 1)
 ```
 
-Environment overrides: `SESSION_LS_OPENCODE_DB`, `SESSION_LS_CLAUDE_DIR`.
+Environment overrides: `SESSION_LS_OPENCODE_DB`, `SESSION_LS_CLAUDE_DIR`,
+`SESSION_LS_PI_DIR`.
 
 ## Status bar counters
 

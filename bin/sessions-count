@@ -48,7 +48,7 @@ def load_sessions_ls():
 def main() -> int:
     try:
         sl = load_sessions_ls()
-        agents = sl.collect(sl.OpenCodeIndex(), sl.ClaudeIndex())
+        agents = sl.collect(sl.OpenCodeIndex(), sl.ClaudeIndex(), sl.PiIndex())
     except Exception:
         return 0
 
