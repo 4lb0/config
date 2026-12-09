@@ -39,6 +39,10 @@ ln -sf $CONFIG_PATH/zsh ~/.config/zsh
 mkdir -p ~/bin
 ln -sf $CONFIG_PATH/bin/sessions-ls ~/bin/sessions-ls
 ln -sf $CONFIG_PATH/bin/sessions-ls ~/bin/sl
+# Optional native collector for sessions-ls (built from the sessions-ls repo).
+if [ -x "$HOME/self/sessions-ls/build/sl-fast" ]; then
+  ln -sf "$HOME/self/sessions-ls/build/sl-fast" ~/bin/sl-fast
+fi
 # sessions-count is now `sessions-ls count`; remove the old standalone script.
 rm -f ~/bin/sessions-count
 ln -sf $CONFIG_PATH/bin/tmux-attach ~/bin/tmux-attach

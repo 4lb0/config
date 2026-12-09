@@ -106,3 +106,8 @@ Environment overrides: `SESSION_LS_OPENCODE_DB`, `SESSION_LS_CLAUDE_DIR`,
 and prints the three counters (`3 W  1 B  4 I`) with their colors, for a tmux
 `#()` segment. It is installed by `install.sh` and wired into `status-right` in
 `.tmux.conf`; it prints nothing when no agent is running.
+
+When the native collector is built (`~/self/sessions-ls/build/sl-fast`),
+`sessions-ls` execs it for `count`/`--json`/`--plain` and gets several times
+faster. `install.sh` links it as `~/bin/sl-fast` when present; otherwise the
+Python path is used.

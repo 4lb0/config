@@ -16,6 +16,50 @@ Only the Python standard library is used.
 
 from __future__ import annotations
 
+import os
+import sys
+
+
+def _fast_dispatch() -> None:
+    """Exec the native collector before the heavy imports load.
+
+    ``count`` and the non-interactive modes are the ones tmux and `pase` call
+    constantly; importing sqlite3/argparse/unicodedata just to exec another
+    binary would cost more than the collection itself. The picker and
+    ``--watch`` keep the full Python module.
+    """
+    argv = sys.argv[1:]
+    if not argv:
+        return
+    if os.environ.get("SESSION_LS_FAST", "") in ("0", "off", "python"):
+        return
+    if any(a in ("-h", "--help", "--version", "-w", "--watch") for a in argv):
+        return
+
+    wants = argv[0] == "count" or any(
+        a in ("--count", "--json", "--plain", "-l") for a in argv
+    )
+    if not wants and "--header" in argv:
+        # --header on its own only means "plain" when the output is not a TTY.
+        wants = not (sys.stdin.isatty() and sys.stdout.isatty())
+    if not wants:
+        return
+
+    candidates = [os.environ.get("SESSION_LS_FAST", "")]
+    candidates.append(os.path.join(
+        os.path.dirname(os.path.realpath(__file__)), "build", "sl-fast"))
+    for directory in os.environ.get("PATH", "").split(os.pathsep):
+        candidates.append(os.path.join(directory, "sl-fast"))
+    for fast in candidates:
+        if fast and os.access(fast, os.X_OK):
+            try:
+                os.execv(fast, [fast, *argv])
+            except OSError:
+                pass
+
+
+_fast_dispatch()
+
 import argparse
 import json
 import os
@@ -1184,6 +1228,40 @@ def print_counters() -> int:
     return 0
 
 
+FAST_BIN = "sl-fast"
+
+
+def find_fast() -> str | None:
+    """The native collector, when it has been built and installed.
+
+    Set ``SESSION_LS_FAST`` to its path to force one, or to ``0``/``python``
+    to keep the Python implementation. The binary only covers the
+    non-interactive paths (count/plain/json); the picker stays here.
+    """
+    override = os.environ.get("SESSION_LS_FAST")
+    if override:
+        if override in ("0", "off", "python"):
+            return None
+        return override if os.access(override, os.X_OK) else None
+    here = os.path.dirname(os.path.realpath(__file__))
+    for cand in (os.path.join(here, "build", FAST_BIN), shutil.which(FAST_BIN)):
+        if cand and os.access(cand, os.X_OK):
+            return cand
+    return None
+
+
+def exec_fast(args: list[str]) -> bool:
+    """Replace this process with the native collector, if available."""
+    fast = find_fast()
+    if not fast:
+        return False
+    try:
+        os.execv(fast, [fast, *args])
+    except OSError:
+        return False
+    return False
+
+
 def transcript_ref(agent: Agent) -> dict | None:
     """Where the session's messages live, for machines that need more than
     the one-line summary (PASE, transcript tools)."""
@@ -1672,11 +1750,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="version", version=f"sessions-ls {VERSION}")
     parser.add_argument("extra", nargs="*", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    raw = list(argv) if argv is not None else sys.argv[1:]
 
     # ``sessions-ls count`` is the same as ``sessions-ls --count``: a thin
     # replacement for the old standalone sessions-count script.
     if args.count or (args.extra and args.extra[0] == "count"):
+        if exec_fast(["--count"]):
+            return 0
         return print_counters()
+
+    # Non-interactive output is the native collector's job once it is built:
+    # it emits the same bytes and is several times faster. The picker (and
+    # --watch) stay here.
+    interactive = (
+        not args.plain and not args.json and not args.watch
+        and sys.stdin.isatty() and sys.stdout.isatty()
+    )
+    if not interactive and not args.watch and exec_fast(raw):
+        return 0
 
     if not shutil.which("tmux"):
         print("sessions-ls: tmux not found", file=sys.stderr)
@@ -1688,11 +1779,6 @@ def main(argv: list[str] | None = None) -> int:
     opencode = OpenCodeIndex()
     claude = ClaudeIndex()
     pi = PiIndex()
-
-    interactive = (
-        not args.plain and not args.json and not args.watch
-        and sys.stdin.isatty() and sys.stdout.isatty()
-    )
 
     if interactive:
         interval = max(0.05, args.interval)
