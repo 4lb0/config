@@ -1,1 +1,15 @@
-../../self/sessions-ls/build/sl-fast
+#!/bin/sh
+# sl-fast router: native release/dev binary first, then the Python fallback.
+set -u
+for base in "${SESSIONS_LS_DIR:-}" "$HOME/.local/share/sessions-ls" "$HOME/self/sessions-ls"; do
+    [ -n "$base" ] || continue
+    [ -x "$base/build/sl-fast" ] && exec "$base/build/sl-fast" "$@"
+    [ -x "$base/sl-fast" ] && exec "$base/sl-fast" "$@"
+done
+for base in "${SESSIONS_LS_DIR:-}" "$HOME/.local/share/sessions-ls" "$HOME/self/sessions-ls"; do
+    [ -n "$base" ] || continue
+    [ -f "$base/sessions-ls.py" ] \
+        && exec env SESSION_LS_FAST=python python3 "$base/sessions-ls.py" "$@"
+done
+echo "sl-fast: not installed; run ~/config/install.sh" >&2
+exit 127

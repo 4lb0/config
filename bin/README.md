@@ -3,10 +3,19 @@
 List every terminal coding agent (opencode, claude, pi) running in a tmux pane,
 with its session name and status, and jump straight to the pane.
 
-Installed from this repo by `install.sh` as `~/bin/sessions-ls`, plus the short
-alias `~/bin/sl`. The files in `bin/` are symlinks into `~/self/sessions-ls`:
-`sessions-ls` is the sh dispatcher, `sl-fast` and `tlock` are the native
-binaries in its `build/` directory. Build them with `make -C ~/self/sessions-ls`.
+Installed by `install.sh` as `~/bin/sessions-ls`, plus the short alias
+`~/bin/sl`, `~/bin/sl-fast`, `~/bin/tlock` and `~/bin/tlock-monitor` (and
+`~/.local/bin/tlock`). The files in `bin/` are OS-agnostic routers: at runtime
+they use, in order:
+
+1. `$SESSIONS_LS_DIR`
+2. the release installed in `~/.local/share/sessions-ls` (the right binary for
+   this OS/arch)
+3. the development checkout in `~/self/sessions-ls` (`build/` first)
+
+`sl-fast` falls back to the Python implementation when no native binary is
+available, and `install.sh` builds the checkout or installs the release
+depending on what it finds.
 
 ## Usage
 

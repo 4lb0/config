@@ -23,6 +23,13 @@ This repository contains my set up. I use Ubuntu and macOS on a daily basis.
 - **Note taking:** [GitJournal](https://gitjournal.io/)
 - **Music player:** [cliamp](https://github.com/bjarneo/cliamp)
 
+## Binaries
+
+`install.sh` links the `bin/` routers into `~/bin` (and `tlock` into
+`~/.local/bin`). At runtime they use the sessions-ls release installed for this
+OS in `~/.local/share/sessions-ls`, then the `~/self/sessions-ls` checkout, and
+install or build whichever is missing.
+
 ## Theme
 
 The color palette is provided by [Dracula PRO](https://draculatheme.com).

@@ -1,1 +1,10 @@
-../../self/sessions-ls/build/tlock
+#!/bin/sh
+# tlock router: native release/dev binary first, then the Python fallback.
+set -u
+for base in "${SESSIONS_LS_DIR:-}" "$HOME/.local/share/sessions-ls" "$HOME/self/sessions-ls"; do
+    [ -n "$base" ] || continue
+    [ -x "$base/build/tlock" ] && exec "$base/build/tlock" "$@"
+    [ -x "$base/tlock" ] && exec "$base/tlock" "$@"
+done
+echo "tlock: not installed; run ~/config/install.sh" >&2
+exit 127

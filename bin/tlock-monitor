@@ -1,0 +1,11 @@
+#!/bin/sh
+# tlock-monitor router: release install first, then the development checkout.
+set -u
+for base in "${SESSIONS_LS_DIR:-}" "$HOME/.local/share/sessions-ls" "$HOME/self/sessions-ls"; do
+    [ -n "$base" ] || continue
+    if [ -x "$base/tlock-monitor" ]; then
+        exec "$base/tlock-monitor" "$@"
+    fi
+done
+echo "tlock-monitor: not installed; run ~/config/install.sh" >&2
+exit 127

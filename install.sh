@@ -36,21 +36,36 @@ mkdir -p ~/.config/cliamp
 ln -sf $CONFIG_PATH/cliamp.toml ~/.config/cliamp/config.toml
 [ -L ~/.config/zsh ] && rm ~/.config/zsh
 ln -sf $CONFIG_PATH/zsh ~/.config/zsh
-mkdir -p ~/bin
-ln -sf $CONFIG_PATH/bin/sessions-ls ~/bin/sessions-ls
-ln -sf $CONFIG_PATH/bin/sessions-ls ~/bin/sl
-# bin/ contains symlinks into ~/self/sessions-ls (source + build/ binaries).
-if [ -x "$CONFIG_PATH/bin/sl-fast" ]; then
-  ln -sf $CONFIG_PATH/bin/sl-fast ~/bin/sl-fast
-fi
-if [ -x "$CONFIG_PATH/bin/tlock" ]; then
-  mkdir -p ~/.local/bin
-  ln -sf $CONFIG_PATH/bin/tlock ~/bin/tlock
-  ln -sf $CONFIG_PATH/bin/tlock ~/.local/bin/tlock
-fi
+mkdir -p ~/bin ~/.local/bin
+ln -sfn $CONFIG_PATH/bin/sessions-ls ~/bin/sessions-ls
+ln -sfn $CONFIG_PATH/bin/sessions-ls ~/bin/sl
+ln -sfn $CONFIG_PATH/bin/sl-fast ~/bin/sl-fast
+ln -sfn $CONFIG_PATH/bin/tlock ~/bin/tlock
+ln -sfn $CONFIG_PATH/bin/tlock ~/.local/bin/tlock
+ln -sfn $CONFIG_PATH/bin/tlock-monitor ~/bin/tlock-monitor
 # sessions-count is now `sessions-ls count`; remove the old standalone script.
 rm -f ~/bin/sessions-count
-ln -sf $CONFIG_PATH/bin/tmux-attach ~/bin/tmux-attach
+ln -sfn $CONFIG_PATH/bin/tmux-attach ~/bin/tmux-attach
+
+# bin/ contains OS-agnostic routers: they prefer the release installed under
+# ~/.local/share/sessions-ls (the right binary for this OS/arch), then the
+# development checkout under ~/self/sessions-ls. Build the checkout when it
+# exists and no release is installed; otherwise fetch the release.
+SL_REPO="$HOME/self/sessions-ls"
+if [ ! -x "$HOME/.local/share/sessions-ls/sl-fast" ] \
+   && [ -d "$SL_REPO" ] && [ ! -x "$SL_REPO/build/sl-fast" ]; then
+  echo ""
+  echo "==> Building sessions-ls from $SL_REPO..."
+  make -C "$SL_REPO" >/dev/null 2>&1 \
+    || echo "    build failed; Python fallback will be used"
+fi
+if [ ! -x "$HOME/.local/share/sessions-ls/sessions-ls" ] \
+   && [ ! -f "$SL_REPO/sessions-ls" ]; then
+  echo ""
+  echo "==> Installing the sessions-ls release for this OS..."
+  curl -fsSL https://raw.githubusercontent.com/4lb0/sessions-ls/main/install.sh | sh \
+    || echo "    release install failed; install sessions-ls manually"
+fi
 
 P10K_DIR="$HOME/.powerlevel10k"
 P10K_REPO="https://github.com/romkatv/powerlevel10k.git"

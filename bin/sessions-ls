@@ -1,1 +1,12 @@
-../../self/sessions-ls/sessions-ls
+#!/bin/sh
+# sessions-ls router: use the OS-appropriate release install first, then the
+# development checkout under ~/self/sessions-ls.
+set -u
+for base in "${SESSIONS_LS_DIR:-}" "$HOME/.local/share/sessions-ls" "$HOME/self/sessions-ls"; do
+    [ -n "$base" ] || continue
+    if [ -x "$base/sessions-ls" ]; then
+        exec "$base/sessions-ls" "$@"
+    fi
+done
+echo "sessions-ls: not installed; run ~/config/install.sh" >&2
+exit 127
