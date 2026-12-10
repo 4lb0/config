@@ -83,6 +83,13 @@ if [ ! -x "$HOME/.local/share/tlock/tlock" ] \
     || echo "    release install failed; install tlock manually"
 fi
 
+if ! command -v pase >/dev/null 2>&1 && command -v pipx >/dev/null 2>&1; then
+  echo ""
+  echo "==> Installing pase with pipx..."
+  pipx install git+https://github.com/4lb0/pase \
+    || echo "    pipx install failed; install pase manually"
+fi
+
 P10K_DIR="$HOME/.powerlevel10k"
 P10K_REPO="https://github.com/romkatv/powerlevel10k.git"
 

@@ -29,7 +29,8 @@ This repository contains my set up. I use Ubuntu and macOS on a daily basis.
 `~/.local/bin`). At runtime they use the sessions-ls release installed for this
 OS in `~/.local/share/sessions-ls`, then the `~/self/sessions-ls` checkout, and
 install or build whichever is missing. `tlock`/`tlock-monitor` come from their
-own release in `~/.local/share/tlock` or `~/self/tlock`.
+own release in `~/.local/share/tlock` or `~/self/tlock`, and `pase` is installed
+with `pipx` from `4lb0/pase`.
 
 ## Theme
 
