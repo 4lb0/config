@@ -1,7 +1,9 @@
 #!/bin/sh
-# tlock-monitor router: release install first, then the development checkout.
+# tlock-monitor router: dedicated release first, then the older sessions-ls
+# install and the development checkouts.
 set -u
-for base in "${SESSIONS_LS_DIR:-}" "$HOME/.local/share/sessions-ls" "$HOME/self/sessions-ls"; do
+for base in "${TLOCK_DIR:-}" "$HOME/.local/share/tlock" "$HOME/.local/share/sessions-ls" \
+            "$HOME/self/tlock" "$HOME/self/sessions-ls"; do
     [ -n "$base" ] || continue
     if [ -x "$base/tlock-monitor" ]; then
         exec "$base/tlock-monitor" "$@"

@@ -67,6 +67,22 @@ if [ ! -x "$HOME/.local/share/sessions-ls/sessions-ls" ] \
     || echo "    release install failed; install sessions-ls manually"
 fi
 
+TL_REPO="$HOME/self/tlock"
+if [ ! -x "$HOME/.local/share/tlock/tlock" ] \
+   && [ -d "$TL_REPO" ] && [ ! -x "$TL_REPO/build/tlock" ]; then
+  echo ""
+  echo "==> Building tlock from $TL_REPO..."
+  make -C "$TL_REPO" >/dev/null 2>&1 \
+    || echo "    build failed; Python fallback will be used"
+fi
+if [ ! -x "$HOME/.local/share/tlock/tlock" ] \
+   && [ ! -x "$TL_REPO/tlock" ] && [ ! -x "$HOME/.local/share/sessions-ls/tlock" ]; then
+  echo ""
+  echo "==> Installing the tlock release for this OS..."
+  curl -fsSL https://raw.githubusercontent.com/4lb0/tlock/main/install.sh | sh \
+    || echo "    release install failed; install tlock manually"
+fi
+
 P10K_DIR="$HOME/.powerlevel10k"
 P10K_REPO="https://github.com/romkatv/powerlevel10k.git"
 

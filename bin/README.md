@@ -17,6 +17,10 @@ they use, in order:
 available, and `install.sh` builds the checkout or installs the release
 depending on what it finds.
 
+`tlock` and `tlock-monitor` live in their own repo/release. The routers prefer
+`~/.local/share/tlock`, then older `~/.local/share/sessions-ls` installs, then
+`~/self/tlock` and `~/self/sessions-ls`.
+
 ## Usage
 
 ```

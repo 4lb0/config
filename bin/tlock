@@ -1,7 +1,9 @@
 #!/bin/sh
-# tlock router: native release/dev binary first, then the Python fallback.
+# tlock router: dedicated release first, then older sessions-ls installs and
+# the development checkouts (native build before the Python reference).
 set -u
-for base in "${SESSIONS_LS_DIR:-}" "$HOME/.local/share/sessions-ls" "$HOME/self/sessions-ls"; do
+for base in "${TLOCK_DIR:-}" "$HOME/.local/share/tlock" "$HOME/.local/share/sessions-ls" \
+            "$HOME/self/tlock" "$HOME/self/sessions-ls"; do
     [ -n "$base" ] || continue
     [ -x "$base/build/tlock" ] && exec "$base/build/tlock" "$@"
     [ -x "$base/tlock" ] && exec "$base/tlock" "$@"

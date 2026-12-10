@@ -28,7 +28,8 @@ This repository contains my set up. I use Ubuntu and macOS on a daily basis.
 `install.sh` links the `bin/` routers into `~/bin` (and `tlock` into
 `~/.local/bin`). At runtime they use the sessions-ls release installed for this
 OS in `~/.local/share/sessions-ls`, then the `~/self/sessions-ls` checkout, and
-install or build whichever is missing.
+install or build whichever is missing. `tlock`/`tlock-monitor` come from their
+own release in `~/.local/share/tlock` or `~/self/tlock`.
 
 ## Theme
 
