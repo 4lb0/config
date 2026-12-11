@@ -42,6 +42,7 @@ Interactive keys:
 | `Enter`        | jump to that pane in tmux       |
 | `g` / `G`      | first / last                    |
 | `r`            | re-sort by activity             |
+| `Ctrl+A`       | open `pase tui`, return on quit |
 | `q` / `Esc`    | quit                            |
 
 Plain output is shaped like `ls -lht`: long-ish, human ages (`now`, `13m`,
