@@ -13,16 +13,17 @@ Plug 'mengelbrecht/lightline-bufferline'
 Plug 'dracula/vim', { 'as': 'dracula' }
 
 " IDE
-function! s:FzfInstall() abort
-  " fzf.vim falls back to the fzf found in $PATH, so the bundled binary is
-  " only needed when there is none (its installer has no 32-bit prebuilt).
+" fzf.vim falls back to the fzf found in $PATH, so the bundled binary is
+" only needed when there is none (its installer ships no 32-bit prebuilt).
+" Global (not s:) because vim-plug re-evaluates Plug lines after plug#end().
+function! UserFzfInstall() abort
   if executable('fzf')
     echo 'fzf already in $PATH, skipping the bundled binary'
   else
     call fzf#install()
   endif
 endfunction
-Plug 'junegunn/fzf', { 'do': function('s:FzfInstall') }
+Plug 'junegunn/fzf', { 'do': function('UserFzfInstall') }
 Plug 'junegunn/fzf.vim'
 Plug 'tpope/vim-commentary'
 Plug 'tpope/vim-fugitive'
