@@ -15,6 +15,12 @@ sync_once() {
   rsync -a "$HOST:.config/nvim/plugin/mapping-tips.lua" "$CFG/mapping-tips.lua" 2>/dev/null
   rsync -a "$HOST:bin/clip-copy" "$CFG/bin/clip-copy" 2>/dev/null
   chmod +x "$CFG/bin/clip-copy" 2>/dev/null
+  # Dillo: va al overlay de la ISO, no a ~/config
+  LD="$HOME/self/livecd/overlay/common/home/live/.dillo"
+  if [ -d "$HOME/self/livecd" ]; then
+    mkdir -p "$LD"
+    rsync -a "$HOST:.dillo/dillorc" "$HOST:.dillo/domainrc" "$HOST:.dillo/keysrc" "$LD/" 2>/dev/null
+  fi
 }
 
 if [ "${1:-}" = "--watch" ]; then
