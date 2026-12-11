@@ -46,6 +46,8 @@ ln -sfn $CONFIG_PATH/bin/tlock-monitor ~/bin/tlock-monitor
 # sessions-count is now `sessions-ls count`; remove the old standalone script.
 rm -f ~/bin/sessions-count
 ln -sfn $CONFIG_PATH/bin/tmux-attach ~/bin/tmux-attach
+# tmux-yank copia a traves de @override_copy_command (~/bin/clip-copy).
+ln -sfn $CONFIG_PATH/bin/clip-copy ~/bin/clip-copy
 
 # bin/ contains OS-agnostic routers: they prefer the release installed under
 # ~/.local/share/sessions-ls (the right binary for this OS/arch), then the
