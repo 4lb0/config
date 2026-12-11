@@ -13,21 +13,23 @@ Plug 'mengelbrecht/lightline-bufferline'
 Plug 'dracula/vim', { 'as': 'dracula' }
 
 " IDE
-Plug 'junegunn/fzf', { 'do': { -> fzf#install() } }
+function! s:FzfInstall() abort
+  " fzf.vim falls back to the fzf found in $PATH, so the bundled binary is
+  " only needed when there is none (its installer has no 32-bit prebuilt).
+  if executable('fzf')
+    echo 'fzf already in $PATH, skipping the bundled binary'
+  else
+    call fzf#install()
+  endif
+endfunction
+Plug 'junegunn/fzf', { 'do': function('s:FzfInstall') }
 Plug 'junegunn/fzf.vim'
 Plug 'tpope/vim-commentary'
 Plug 'tpope/vim-fugitive'
-Plug 'neovim/nvim-lspconfig'
-Plug 'williamboman/mason.nvim'
-Plug 'williamboman/mason-lspconfig.nvim'
 Plug 'hrsh7th/nvim-cmp'
-Plug 'hrsh7th/cmp-nvim-lsp'
 Plug 'hrsh7th/cmp-buffer'
 Plug 'hrsh7th/cmp-path'
 Plug 'hrsh7th/cmp-cmdline'
-Plug 'L3MON4D3/LuaSnip'
-Plug 'saadparwaiz1/cmp_luasnip'
-Plug 'stevearc/conform.nvim'
 Plug 'editorconfig/editorconfig-vim'
 
 " Type related
@@ -67,28 +69,16 @@ let g:fzf_layout = { 'window': { 'width': 0.9, 'height': 0.6 } }
 set showtabline=2
 set noshowmode
 
-function! LspCurrentFunction()
-  return luaeval('LspCurrentFunction()')
-endfunction
-
-function! LspStatus()
-  return luaeval('LspStatus()')
-endfunction
-
 let g:lightline#bufferline#unnamed = '[No Name]'
 
 let g:lightline = {
       \   'colorscheme': 'darcula',
       \   'active': {
-      \    'left': [ [ 'mode', 'paste' ], ['readonly', 'filename', 'modified' ], [ 'lspstatus', 'currentfunction' ] ]
+      \    'left': [ [ 'mode', 'paste' ], ['readonly', 'filename', 'modified' ] ]
       \   },
       \   'tabline': {
       \    'left': [ ['buffers'] ],
       \    'right': [ ['close'] ]
-      \   },
-      \   'component_function': {
-      \    'lspstatus': 'LspStatus',
-      \    'currentfunction': 'LspCurrentFunction'
       \   },
       \   'component_expand': {
       \    'buffers': 'lightline#bufferline#buffers'
@@ -100,15 +90,12 @@ let g:lightline = {
 
 syntax enable
 
-" Native LSP
-set cmdheight=2 " taller command line: LSP messages rarely need a keypress to scroll
-set updatetime=300 " idle ms before CursorHold: drives LSP highlights and signature help
+" Editing comfort
+set cmdheight=2 " taller command line: long messages rarely need a keypress to scroll
+set updatetime=300 " idle ms before CursorHold, used by plugins that refresh on idle
 set shortmess+=IcF " I: no intro screen · c: no completion matches echo · F: no file info line
-set signcolumn=number " draw LSP diagnostic signs inside the number column, no extra gutter
+set signcolumn=number " draw signs inside the number column, no extra gutter
 set pumheight=12 " cap the completion popup height so it can't cover half the screen
-
-" Completion (nvim-cmp), servers and LSP keymaps: see lua/lsp-config.lua
-lua require('lsp-config').setup()
 
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
 " => IDE configuration
@@ -226,8 +213,6 @@ endfunction
 nnoremap <leader>s :call GitSync()<CR>
 " Fuzzy-find files in the project
 nnoremap <silent> <leader>g :Files<CR>
-" Format the current buffer through the LSP
-nnoremap <silent> <leader>f :Format<CR>
 " Fuzzy-find lines in the current buffer
 nnoremap <silent> <leader>l :Lines<CR>
 " Grep the word under the cursor (fzf's Ag)
@@ -258,8 +243,6 @@ function! s:CloseBuffer(force) abort
   execute 'bdelete!' l:buf
 endfunction
 
-nnoremap <leader><leader> <Cmd>LspInfo<CR>
-
 " C-Space in normal mode: the same agent session picker tmux opens elsewhere.
 " tmux hands C-Space back to Vim/Neovim, and insert mode keeps completion.
 nnoremap <silent> <C-Space> :call <SID>OpenAgentPicker()<CR>
@@ -278,3 +261,49 @@ function! s:OpenAgentPicker() abort
     echom 'Could not open the agent picker: ' . v:exception
   endtry
 endfunction
+
+"""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
+" => Completion (nvim-cmp)
+"""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
+" Buffer, path and cmdline sources only: no language server involved.
+lua << EOF
+local cmp = require('cmp')
+
+cmp.setup({
+  mapping = cmp.mapping.preset.insert({
+    ['<C-Space>'] = cmp.mapping.complete(),
+    ['<CR>'] = cmp.mapping.confirm({ select = false }),
+    ['<C-b>'] = cmp.mapping.scroll_docs(-4),
+    ['<C-f>'] = cmp.mapping.scroll_docs(4),
+    ['<Tab>'] = cmp.mapping(function(fallback)
+      if cmp.visible() then
+        cmp.select_next_item()
+      else
+        fallback()
+      end
+    end, { 'i', 's' }),
+    ['<S-Tab>'] = cmp.mapping(function(fallback)
+      if cmp.visible() then
+        cmp.select_prev_item()
+      else
+        fallback()
+      end
+    end, { 'i', 's' }),
+  }),
+  sources = cmp.config.sources({
+    { name = 'buffer' },
+    { name = 'path' },
+  }),
+})
+
+-- Search (: / ?) completes words from the buffer; ':' also offers paths.
+cmp.setup.cmdline({ '/', '?' }, {
+  mapping = cmp.mapping.preset.cmdline(),
+  sources = { { name = 'buffer' } },
+})
+
+cmp.setup.cmdline(':', {
+  mapping = cmp.mapping.preset.cmdline(),
+  sources = cmp.config.sources({ { name = 'path' } }, { { name = 'cmdline' } }),
+})
+EOF

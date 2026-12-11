@@ -1,0 +1,26 @@
+#!/bin/sh
+# Sincroniza los dotfiles desde el netbook (live@) a este repo.
+# Uso: sync-live          (una vez)
+#      sync-live --watch  (cada 15 s, para dejar corriendo)
+set -u
+
+HOST=${HOST:-live@192.168.1.121}
+CFG=$(cd "$(dirname "$0")/.." && pwd)
+IP=${HOST#*@}
+
+sync_once() {
+  nc -z -G 1 "$IP" 22 2>/dev/null || return 0
+  rsync -a "$HOST:.zshrc" "$HOST:.tmux.conf" "$HOST:.p10k.zsh" "$CFG/" 2>/dev/null
+  rsync -a "$HOST:.config/nvim/init.vim" "$CFG/init.vim" 2>/dev/null
+  rsync -a "$HOST:.config/nvim/plugin/mapping-tips.lua" "$CFG/mapping-tips.lua" 2>/dev/null
+  rsync -a "$HOST:bin/clip-copy" "$CFG/bin/clip-copy" 2>/dev/null
+  chmod +x "$CFG/bin/clip-copy" 2>/dev/null
+}
+
+if [ "${1:-}" = "--watch" ]; then
+  echo "sync-live: mirando $HOST cada 15 s"
+  while :; do sync_once; sleep 15; done
+else
+  sync_once
+  echo "sync-live: listo"
+fi

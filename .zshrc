@@ -3,18 +3,14 @@ if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]
   source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
 fi
 
-export DEFAULT_USER='albo'
+export DEFAULT_USER='live'
 
 export NPM_PACKAGES="$HOME/.npm_packages"
 export PNPM_HOME="$HOME/.local/share/pnpm"
 export CARGO_BIN="$HOME/.cargo/bin"
 
 export PATH=$HOME/bin:$HOME/.local/bin:/usr/local/bin:$NPM_PACKAGES/bin:$PNPM_HOME:$CARGO_BIN:$PATH
-
-# Scripts de desarrollo Pausa
-export PATH="$PATH:$HOME/work/pausa/dev-utils/bin"
-# opencode
-export PATH="$HOME/.opencode/bin:$PATH"
+export PATH="$HOME/.pi/agent/bin:$PATH"
 
 # Every shell prepends the same directories again; collapse duplicates so PATH
 # does not grow in nested shells and command lookups stay short.
@@ -135,18 +131,6 @@ function e {
   $EDITOR "$@"
 }
 
-# Start the project
-function start() {
-  if [[ -f "main.py" ]]; then
-    fastapi dev main.py
-  elif [[ -f "pnpm-lock.yaml" ]]; then
-    pnpm dev
-  else
-    bialet dev
-  fi
-}
-
-
 # Auto-activate Python venv on .venv folder
 _venv_auto_activate() { [[ -f ".venv/bin/activate" && "$VIRTUAL_ENV" != "$PWD/.venv" ]] && source ".venv/bin/activate"; }
 autoload -Uz add-zsh-hook
@@ -156,3 +140,5 @@ _venv_auto_activate
 # Powerlevel10k prompt (replaces oh-my-zsh's agnoster theme, no per-prompt git subprocess spam)
 source ~/.powerlevel10k/powerlevel10k.zsh-theme
 [[ -f ~/.p10k.zsh ]] && source ~/.p10k.zsh
+
+[[ -f ~/.zshrc.choripine ]] && source ~/.zshrc.choripine

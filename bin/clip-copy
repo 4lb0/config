@@ -1,0 +1,19 @@
+#!/bin/sh
+# Copy stdin to the system clipboard.
+# tmux calls this through copy-pipe; every helper has to exit without leaving a
+# child holding stdout open, or tmux waits for EOF and the client freezes, so
+# the redirects below are load-bearing.
+if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-copy >/dev/null 2>&1; then
+    exec wl-copy
+fi
+
+if command -v xclip >/dev/null 2>&1; then
+    exec xclip -selection clipboard >/dev/null 2>&1
+fi
+
+if command -v xsel >/dev/null 2>&1; then
+    exec xsel -i --clipboard >/dev/null 2>&1
+fi
+
+# Last resort: let the terminal emulator handle it via OSC 52.
+exec tmux load-buffer - 2>/dev/null || cat >/dev/null
