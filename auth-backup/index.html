@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Backup Google Authenticator</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #1b1c26;
+      --panel: #252736;
+      --panel-2: #2e3044;
+      --border: #3c3f58;
+      --text: #f4f4f8;
+      --muted: #a3a8c0;
+      --accent: #bd93f9;
+      --accent-ink: #1b1c26;
+      --green: #50fa7b;
+      --green-soft: rgba(80, 250, 123, 0.12);
+      --orange: #ffb86c;
+      --orange-soft: rgba(255, 184, 108, 0.12);
+      --red: #ff6e7a;
+      --red-soft: rgba(255, 110, 122, 0.12);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(1200px 600px at 10% -10%, #2b2440 0%, var(--bg) 55%) no-repeat var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 15px;
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+    .page {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 28px 22px 40px;
+    }
+    header.top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+    header.top h1 {
+      font-size: 24px;
+      line-height: 1.2;
+      margin: 0 0 6px;
+      letter-spacing: -0.02em;
+    }
+    header.top p {
+      margin: 0;
+      color: var(--muted);
+      max-width: 720px;
+    }
+    .shield {
+      flex: 0 0 auto;
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-size: 22px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(330px, 0.95fr);
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 920px) {
+      .layout { grid-template-columns: minmax(0, 1fr); }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.18);
+    }
+    .card h2 {
+      font-size: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 0;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .camera-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    select, input[type="search"], input[type="password"], input[type="text"] {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 11px;
+      font: inherit;
+      font-size: 14px;
+      outline: none;
+      min-width: 0;
+    }
+    select:focus, input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(189, 147, 249, 0.18); }
+    select:disabled { opacity: 0.6; }
+    .video-wrap {
+      position: relative;
+      background: #07080d;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid #303248;
+      min-height: 260px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: border-color 120ms ease, box-shadow 120ms ease;
+    }
+    .video-wrap.captured {
+      border-color: var(--green);
+      box-shadow: 0 0 0 3px rgba(80, 250, 123, 0.2);
+    }
+    video#video {
+      width: 100%;
+      height: auto;
+      max-height: 64vh;
+      display: block;
+      background: #07080d;
+      object-fit: contain;
+    }
+    .scan-frame {
+      pointer-events: none;
+      position: absolute;
+      inset: 12%;
+      border-radius: 14px;
+      box-shadow: 0 0 0 999px rgba(7, 8, 13, 0.16);
+      border: 1px solid rgba(189, 147, 249, 0.35);
+    }
+    .scan-frame::before, .scan-frame::after {
+      content: "";
+      position: absolute;
+      width: 34px;
+      height: 34px;
+      border-color: var(--accent);
+      border-style: solid;
+    }
+    .scan-frame::before { top: -2px; left: -2px; border-width: 3px 0 0 3px; border-top-left-radius: 14px; }
+    .scan-frame::after { bottom: -2px; right: -2px; border-width: 0 3px 3px 0; border-bottom-right-radius: 14px; }
+    .video-status {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: rgba(13, 14, 22, 0.82);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 13.5px;
+      color: var(--text);
+    }
+    .video-status .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex: 0 0 auto;
+      animation: pulse 1.6s ease-in-out infinite;
+    }
+    .video-status.ok .dot { background: var(--green); animation: none; }
+    .video-status.ok { border-color: rgba(80, 250, 123, 0.4); }
+    .video-status.warn .dot { background: var(--orange); animation: none; }
+    .video-status.warn { border-color: rgba(255, 184, 108, 0.45); }
+    .video-status.error .dot { background: var(--red); animation: none; }
+    .video-status.error { border-color: rgba(255, 110, 122, 0.45); }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.8); }
+    }
+    .hint {
+      color: var(--muted);
+      font-size: 13px;
+      margin: 12px 0 0;
+    }
+    .hint b { color: var(--text); font-weight: 600; }
+    .last-capture {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(80, 250, 123, 0.38);
+      background: var(--green-soft);
+      color: #d9ffe3;
+      font-size: 13.5px;
+    }
+    .camera-error {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 110, 122, 0.45);
+      background: var(--red-soft);
+      color: #ffd8dc;
+      font-size: 13.5px;
+    }
+    .camera-error button { margin-top: 10px; }
+    .side { display: grid; gap: 16px; }
+    .destination-card.good { border-color: rgba(80, 250, 123, 0.35); }
+    .destination-card.warn { border-color: rgba(255, 184, 108, 0.45); }
+    .destination-card.bad { border-color: rgba(255, 110, 122, 0.5); }
+    .dest-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 650;
+      font-size: 14px;
+      margin-bottom: 7px;
+    }
+    .dest-path {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      word-break: break-all;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 10px;
+      color: var(--text);
+    }
+    .dest-note { margin: 9px 0 0; color: var(--muted); font-size: 13px; }
+    .destination-card.warn .dest-note { color: #ffd9ae; }
+    .destination-card.bad .dest-note { color: #ffd0d5; }
+    .progress-head, .accounts-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 28px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text);
+    }
+    .badge.good { background: var(--green-soft); border-color: rgba(80, 250, 123, 0.4); color: var(--green); }
+    .badge.warn { background: var(--orange-soft); border-color: rgba(255, 184, 108, 0.45); color: var(--orange); }
+    .progress-bar {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      overflow: hidden;
+      margin: 11px 0 12px;
+    }
+    #progressFill {
+      height: 100%;
+      width: 0;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #bd93f9, #8be9fd);
+      transition: width 220ms ease;
+    }
+    #progressFill.complete { background: linear-gradient(90deg, #50fa7b, #8be9fd); }
+    .batch-list { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 4px; }
+    .batch-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: var(--green-soft);
+      border: 1px solid rgba(80, 250, 123, 0.32);
+      color: #d9ffe3;
+      font-size: 12px;
+    }
+    .progress-note { margin: 9px 0 0; font-size: 12.5px; color: var(--muted); }
+    .progress-note.warn { color: var(--orange); }
+    .progress-note.good { color: var(--green); }
+    .accounts-head { margin-top: 16px; margin-bottom: 9px; }
+    #accountFilter { width: 100%; margin-bottom: 8px; }
+    .accounts-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      max-height: 300px;
+      overflow: auto;
+      display: grid;
+      gap: 6px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+    .account-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: var(--panel-2);
+      border: 1px solid rgba(60, 63, 88, 0.75);
+      font-size: 13px;
+    }
+    .account-main { min-width: 0; }
+    .account-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .account-sub { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+    .account-meta { display: flex; gap: 5px; flex: 0 0 auto; }
+    .tag {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(189, 147, 249, 0.12);
+      border: 1px solid rgba(189, 147, 249, 0.25);
+      color: #d8c4ff;
+      white-space: nowrap;
+    }
+    .muted { color: var(--muted); font-size: 13px; }
+    #accountsEmpty { margin: 4px 0; }
+    .action-card { display: grid; gap: 10px; }
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font: inherit;
+      font-weight: 600;
+      font-size: 14px;
+      border-radius: 10px;
+      padding: 10px 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: filter 120ms ease, transform 120ms ease, border-color 120ms ease;
+      text-align: center;
+    }
+    .btn:hover:not(:disabled) { filter: brightness(1.12); }
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+    .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.primary {
+      background: linear-gradient(135deg, #bd93f9, #9b7bf0);
+      border-color: transparent;
+      color: var(--accent-ink);
+      padding: 13px 16px;
+      font-size: 15px;
+    }
+    .btn.secondary { background: var(--panel-2); }
+    .btn.small { padding: 7px 10px; font-size: 12.5px; border-radius: 8px; }
+    .file-button { position: relative; overflow: hidden; }
+    .action-card .hint { margin-top: 0; }
+    dialog {
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      border-radius: 16px;
+      padding: 0;
+      width: min(460px, calc(100vw - 32px));
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.5);
+    }
+    dialog::backdrop { background: rgba(8, 9, 14, 0.72); backdrop-filter: blur(3px); }
+    .dialog-body { padding: 22px; }
+    .dialog-body h3 { margin: 0 0 6px; font-size: 19px; letter-spacing: -0.01em; }
+    .dialog-body p { margin: 0 0 14px; color: var(--muted); font-size: 13.5px; }
+    .field { display: grid; gap: 6px; margin-bottom: 12px; }
+    .field label { font-size: 13px; font-weight: 600; }
+    .field input { width: 100%; }
+    .check-row { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; margin: -2px 0 14px; }
+    .dialog-error {
+      display: none;
+      margin: 0 0 12px;
+      padding: 9px 11px;
+      border-radius: 9px;
+      background: var(--red-soft);
+      border: 1px solid rgba(255, 110, 122, 0.45);
+      color: #ffd8dc;
+      font-size: 13px;
+    }
+    .dialog-error.show { display: block; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 6px; }
+    .result-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: var(--green-soft);
+      border: 1px solid rgba(80, 250, 123, 0.45);
+      display: grid;
+      place-items: center;
+      font-size: 24px;
+      margin-bottom: 12px;
+    }
+    .result-path {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      word-break: break-all;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px;
+      margin: 10px 0;
+    }
+    .result-stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+    .result-warning {
+      margin: 12px 0;
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: var(--orange-soft);
+      border: 1px solid rgba(255, 184, 108, 0.45);
+      color: #ffd9ae;
+      font-size: 13px;
+    }
+    .result-pre {
+      font-family: var(--mono);
+      font-size: 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      background: #171821;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px;
+      margin: 10px 0 0;
+      color: #d7dcf5;
+      max-height: 140px;
+      overflow: auto;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="top">
+      <div>
+        <h1>Backup de Google Authenticator</h1>
+        <p>Escaneá los QR de <b>Exportar cuentas</b> con la cámara de la Mac y guardá las claves cifradas con GPG directo en el USB.</p>
+      </div>
+      <div class="shield" aria-hidden="true">🛡️</div>
+    </header>
+
+    <main class="layout">
+      <section class="card camera-card">
+        <div class="card-head">
+          <h2>1 · Escaneá los QR</h2>
+          <div class="camera-controls">
+            <select id="cameraSelect" aria-label="Elegir cámara" disabled title="Elegir cámara">
+              <option value="">Cámara…</option>
+            </select>
+            <label class="btn small secondary file-button">
+              Usar imagen…
+              <input id="imageInput" type="file" accept="image/*" multiple hidden>
+            </label>
+          </div>
+        </div>
+
+        <div class="video-wrap" id="videoWrap">
+          <video id="video" muted playsinline autoplay></video>
+          <div class="scan-frame" aria-hidden="true"></div>
+          <div class="video-status" id="cameraStatus">
+            <span class="dot" aria-hidden="true"></span>
+            <span id="cameraStatusText">Iniciando cámara…</span>
+          </div>
+        </div>
+
+        <div class="last-capture" id="lastCapture" hidden></div>
+        <div class="camera-error" id="cameraError" hidden>
+          <div id="cameraErrorText"></div>
+          <button class="btn small secondary" id="retryCameraBtn" type="button">Reintentar cámara</button>
+        </div>
+
+        <p class="hint">
+          En Android: Google Authenticator → menú <b>⋮</b> → <b>Transferir cuentas</b> → <b>Exportar cuentas</b>.
+          Marcá todas las cuentas y mostrá cada QR frente a la cámara; si son muchas, la app parte la exportación en varios QR.
+          El QR siguiente aparece al toque después de capturar el anterior. Si la cámara no lee un QR muy denso, sacale una foto y usá <b>Usar imagen…</b>.
+        </p>
+      </section>
+
+      <aside class="side">
+        <section class="card destination-card" id="destinationCard">
+          <div class="dest-label" id="destLabel">Destino</div>
+          <div class="dest-path" id="destPath">—</div>
+          <p class="dest-note" id="destNote"></p>
+        </section>
+
+        <section class="card progress-card">
+          <div class="progress-head">
+            <h2>2 · QR capturados</h2>
+            <span class="badge" id="progressBadge">0 / ?</span>
+          </div>
+          <div class="progress-bar" aria-hidden="true"><div id="progressFill"></div></div>
+          <div class="batch-list" id="batchList"></div>
+          <p class="progress-note" id="progressNote">Todavía no capturaste ningún QR.</p>
+
+          <div class="accounts-head">
+            <h2>Cuentas detectadas</h2>
+            <span class="badge" id="accountsCount">0</span>
+          </div>
+          <input id="accountFilter" type="search" placeholder="Filtrar por servicio o cuenta…" autocomplete="off" disabled>
+          <ul class="accounts-list" id="accountsList"></ul>
+          <p class="muted" id="accountsEmpty">Todavía no hay cuentas.</p>
+        </section>
+
+        <section class="card action-card">
+          <button class="btn primary" id="finishBtn" type="button" disabled>Finalizar y cifrar backup</button>
+          <p class="hint">Los secretos se mantienen en memoria y se cifran con GPG (AES-256) directo a disco. No se escribe texto plano.</p>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <dialog id="passDialog">
+    <form class="dialog-body" id="passForm" method="dialog" novalidate>
+      <h3>Cifrar backup</h3>
+      <p id="passSummary">Se van a cifrar las cuentas capturadas con una passphrase.</p>
+      <div class="field">
+        <label for="pass1">Passphrase</label>
+        <input id="pass1" type="password" autocomplete="new-password" spellcheck="false" required>
+      </div>
+      <div class="field">
+        <label for="pass2">Repetir passphrase</label>
+        <input id="pass2" type="password" autocomplete="new-password" spellcheck="false" required>
+      </div>
+      <label class="check-row"><input id="showPass" type="checkbox"> Mostrar passphrase</label>
+      <div class="dialog-error" id="passError" role="alert"></div>
+      <p class="hint" style="margin:0 0 6px">Guardala en tu gestor de contraseñas antes de continuar. La passphrase no se guarda en el USB ni en la Mac; sin ella el backup no se puede recuperar.</p>
+      <div class="dialog-actions">
+        <button class="btn secondary" id="passCancel" type="button">Cancelar</button>
+        <button class="btn primary" id="passSubmit" type="submit">Cifrar y guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="resultDialog">
+    <div class="dialog-body">
+      <div class="result-icon" aria-hidden="true">✓</div>
+      <h3>Backup cifrado guardado</h3>
+      <p id="resultSummary"></p>
+      <div class="result-path" id="resultPath"></div>
+      <div class="result-stats" id="resultStats"></div>
+      <div class="result-warning hidden" id="resultWarning"></div>
+      <p class="hint" style="margin:10px 0 0">Para restaurar o verificar en el futuro:</p>
+      <pre class="result-pre" id="resultCommand"></pre>
+      <div class="result-warning hidden" id="resultReadmeWarning"></div>
+      <div class="dialog-actions">
+        <button class="btn primary" id="resultClose" type="button">Listo</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script>window.APP_CONFIG = __APP_CONFIG__;</script>
+  <script src="/decoder.js"></script>
+  <script src="/jsQR.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
