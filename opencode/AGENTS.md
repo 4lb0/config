@@ -6,7 +6,7 @@
 - **Tests:** Run before committing. Exception: for multiple tasks, commit once per task in order, test once at the end, and fix failures in a separate commit.
 - **Commits:** Commit early; don't auto-push. On feedback, `git fetch` and compare with upstream first—amend only if unpushed, else add a fix commit. Never force-push.
 - **"push":** Run tests and fix failures until green (max 5 tries; never skip, delete, or weaken tests), commit matching `git log` style, then push. If still red after 5 tries, stop without committing.
-- **Branches:** When asked to push, push directly on feature branches; require explicit approval for `main`, `dev`, `qa`, `beta`, `prod`.
+- **Branches:** When asked to push, push directly on feature branches; require explicit approval for `main`, `qa`, `beta`, `prod`.
 
 ## Subagents
 - **Pick by shape:** `explore` (locate/read), `general` (research/judgement), `operative-runner` (mechanical edits/refactors/bulk).
