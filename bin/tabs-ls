@@ -62,7 +62,7 @@ def draw(stdscr, windows, query, selected, offset):
     height, width = stdscr.getmaxyx()
     if height < 3 or width < 10:
         return
-    header = "tabs  "
+    header = "quick jump"
     prompt = f"/ {query}"
     stdscr.addnstr(0, 0, (header + prompt).ljust(width - 1), width - 1, curses.A_BOLD)
     stdscr.hline(1, 0, curses.ACS_HLINE, width - 1)
