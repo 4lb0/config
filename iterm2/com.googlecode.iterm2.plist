@@ -1148,6 +1148,13 @@ Generate terminal commands for macOS without explanations. Output only the comma
 			</array>
 			<key>Keyboard Map</key>
 			<dict>
+				<key>0x9-0x40000</key>
+				<dict>
+					<key>Action</key>
+					<integer>10</integer>
+					<key>Text</key>
+					<string>[9;5u</string>
+				</dict>
 				<key>0x7f-0x100000</key>
 				<dict>
 					<key>Action</key>

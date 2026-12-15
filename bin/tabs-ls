@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Interactive tmux window (tab) picker for a display-popup.
+
+Lists every window of every session, with type-to-search and arrow-key
+selection. Enter switches the current client to that window.
+"""
+import curses
+import subprocess
+import sys
+
+
+def tmux_windows():
+    fmt = "#{session_name}\t#{window_index}\t#{window_name}\t#{window_active}"
+    try:
+        out = subprocess.check_output(
+            ["tmux", "list-windows", "-a", "-F", fmt],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        )
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return []
+    windows = []
+    for line in out.splitlines():
+        parts = line.split("\t")
+        if len(parts) != 4:
+            continue
+        session, index, name, active = parts
+        windows.append(
+            {
+                "session": session,
+                "index": index,
+                "name": name,
+                "active": active == "1",
+            }
+        )
+    return windows
+
+
+def matches(text, query):
+    """Case-insensitive subsequence match (fuzzy)."""
+    q = query.lower()
+    t = text.lower()
+    if not q:
+        return True
+    it = iter(t)
+    return all(ch in it for ch in q)
+
+
+def jump(win):
+    subprocess.run(
+        ["tmux", "switch-client", "-t", win["session"]],
+        stderr=subprocess.DEVNULL,
+    )
+    subprocess.run(
+        ["tmux", "select-window", "-t", f"{win['session']}:{win['index']}"],
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def draw(stdscr, windows, query, selected, offset):
+    stdscr.erase()
+    height, width = stdscr.getmaxyx()
+    if height < 3 or width < 10:
+        return
+    header = "tabs  "
+    prompt = f"/ {query}"
+    stdscr.addnstr(0, 0, (header + prompt).ljust(width - 1), width - 1, curses.A_BOLD)
+    stdscr.hline(1, 0, curses.ACS_HLINE, width - 1)
+
+    rows = height - 2
+    filtered = [
+        w for w in windows
+        if matches(f"{w['session']} {w['index']} {w['name']}", query)
+    ]
+    if not filtered:
+        stdscr.addnstr(2, 1, "(no matches)", width - 2)
+        stdscr.refresh()
+        return
+
+    selected = max(0, min(selected, len(filtered) - 1))
+
+    for row in range(rows):
+        i = offset + row
+        if i >= len(filtered):
+            break
+        w = filtered[i]
+        marker = "*" if w["active"] else " "
+        line = f"{marker} {w['session']}  {w['index']:>2}  {w['name']}"
+        y = 2 + row
+        attr = curses.A_REVERSE if i == selected else curses.A_NORMAL
+        stdscr.addnstr(y, 1, line.ljust(width - 2), width - 2, attr)
+
+    stdscr.refresh()
+
+
+def run(stdscr):
+    curses.curs_set(0)
+    stdscr.keypad(True)
+    windows = tmux_windows()
+    query = ""
+    selected = 0
+    offset = 0
+    while True:
+        filtered = [
+            w for w in windows
+            if matches(f"{w['session']} {w['index']} {w['name']}", query)
+        ]
+        rows = max(1, stdscr.getmaxyx()[0] - 2)
+        selected = max(0, min(selected, max(0, len(filtered) - 1)))
+        if selected < offset:
+            offset = selected
+        elif selected >= offset + rows:
+            offset = selected - rows + 1
+        max_offset = max(0, len(filtered) - rows)
+        offset = max(0, min(offset, max_offset))
+        draw(stdscr, windows, query, selected, offset)
+        try:
+            key = stdscr.get_wch()
+        except curses.error:
+            continue
+        except KeyboardInterrupt:
+            return None
+        if isinstance(key, str) and len(key) == 1 and (ord(key) < 32 or ord(key) == 127):
+            key = {
+                "\x7f": curses.KEY_BACKSPACE,
+                "\x08": curses.KEY_BACKSPACE,
+                "\x15": 21,
+                "\x1b": 27,
+                "\n": 10,
+                "\r": 13,
+                "\x03": 27,
+            }.get(key, key)
+
+        if key in (curses.KEY_UP,):
+            selected = max(0, selected - 1)
+        elif key in (curses.KEY_DOWN,):
+            selected = min(max(0, len(filtered) - 1), selected + 1)
+        elif key == curses.KEY_PPAGE:
+            selected = max(0, selected - 10)
+        elif key == curses.KEY_NPAGE:
+            selected = min(max(0, len(filtered) - 1), selected + 10)
+        elif key == curses.KEY_HOME:
+            selected = 0
+        elif key == curses.KEY_END:
+            selected = max(0, len(filtered) - 1)
+        elif key in (curses.KEY_ENTER, 10, 13):
+            if filtered:
+                return filtered[selected]
+        elif key in (27,):
+            return None
+        elif key in (curses.KEY_BACKSPACE, 127, 8):
+            query = query[:-1]
+            selected = 0
+            offset = 0
+        elif key == 21:  # Ctrl-U
+            query = ""
+            selected = 0
+            offset = 0
+        elif isinstance(key, str) and key.isprintable():
+            query += key
+            selected = 0
+            offset = 0
+
+
+def main():
+    try:
+        win = curses.wrapper(run)
+    except curses.error:
+        win = None
+    if win:
+        jump(win)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
