@@ -270,26 +270,30 @@ endfunction
 lua << EOF
 local cmp = require('cmp')
 
+local function select_item(direction)
+  return cmp.mapping(function(fallback)
+    if cmp.visible() then
+      if direction == 'next' then
+        cmp.select_next_item()
+      else
+        cmp.select_prev_item()
+      end
+    else
+      fallback()
+    end
+  end, { 'i', 's' })
+end
+
 cmp.setup({
   mapping = cmp.mapping.preset.insert({
     ['<C-Space>'] = cmp.mapping.complete(),
-    ['<CR>'] = cmp.mapping.confirm({ select = false }),
+    ['<CR>'] = cmp.mapping.confirm({ select = true }),
     ['<C-b>'] = cmp.mapping.scroll_docs(-4),
     ['<C-f>'] = cmp.mapping.scroll_docs(4),
-    ['<Tab>'] = cmp.mapping(function(fallback)
-      if cmp.visible() then
-        cmp.select_next_item()
-      else
-        fallback()
-      end
-    end, { 'i', 's' }),
-    ['<S-Tab>'] = cmp.mapping(function(fallback)
-      if cmp.visible() then
-        cmp.select_prev_item()
-      else
-        fallback()
-      end
-    end, { 'i', 's' }),
+    ['<Tab>'] = select_item('next'),
+    ['<S-Tab>'] = select_item('prev'),
+    ['<Down>'] = select_item('next'),
+    ['<Up>'] = select_item('prev'),
   }),
   sources = cmp.config.sources({
     { name = 'buffer' },
