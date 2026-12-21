@@ -16,7 +16,6 @@ zstyle ':completion:*:*:*:*:*' menu select
 # case insensitive (all), partial-word and substring completion
 zstyle ':completion:*' matcher-list 'm:{[:lower:][:upper:]}={[:upper:][:lower:]}' 'r:|=*' 'l:|=* r:|=*'
 
-# Complete . and .. special directories
 zstyle ':completion:*' special-dirs true
 
 zstyle ':completion:*' list-colors ''

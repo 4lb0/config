@@ -134,12 +134,10 @@ class SaveTests(unittest.TestCase):
         data = path.read_bytes()
         self.assertNotIn(b"GEZDGNBVGY3TQOJQ", data)
         self.assertNotIn(b"example.com", data)
-        # Se descifra con la passphrase correcta
         proc = srv._gpg_run(["--decrypt", "--output", "-", str(path)], self.passphrase)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         decoded = json.loads(proc.stdout.decode())
         self.assertEqual(len(decoded["accounts"]), 2)
-        # Falla con otra passphrase
         bad = srv._gpg_run(["--decrypt", "--output", "-", str(path)], "wrong passphrase 123")
         self.assertNotEqual(bad.returncode, 0)
         readme = Path(res["readme"])

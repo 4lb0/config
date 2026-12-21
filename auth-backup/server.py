@@ -313,8 +313,6 @@ def detect_usb_dirs() -> list[Path]:
             and info.get("WritableVolume") is True
         ):
             found.append(path)
-    # Preferir un volumen con nombre distinto de "NO NAME" solo si hay varios:
-    # en la práctica suele haber uno solo. Orden estable.
     return found
 
 

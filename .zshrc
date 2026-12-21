@@ -34,7 +34,6 @@ nvm() {
   nvm "$@"
 }
 
-# User configuration
 if [[ -n $SSH_CONNECTION ]]; then
   export EDITOR='vim'
 else
@@ -70,12 +69,11 @@ export DOCKER_SCAN_SUGGEST=false
 # Do NOT set DO_NOT_TRACK / DISABLE_TELEMETRY / DISABLE_NONESSENTIAL_TRAFFIC:
 # Claude Code maps them to "no-telemetry", which also stops fetching the
 # feature flags Remote Control depends on.
-export NEXT_TELEMETRY_DISABLED=1         # Next.js
-export TURBO_TELEMETRY_DISABLED=1        # Turborepo
-export VERCEL_TELEMETRY_DISABLED=1       # Vercel CLI
-export HOMEBREW_NO_ANALYTICS=1           # Homebrew
+export NEXT_TELEMETRY_DISABLED=1
+export TURBO_TELEMETRY_DISABLED=1
+export VERCEL_TELEMETRY_DISABLED=1
+export HOMEBREW_NO_ANALYTICS=1
 
-# Improve default
 alias ag="ag --ignore \"*.bundle\" --ignore \"*.sql\" -i --color"
 alias less="less -r"
 alias df="df -h"

@@ -1,5 +1,3 @@
-# Key bindings
-
 # Emacs mode (otherwise zsh picks vi mode because EDITOR contains "vi")
 bindkey -e
 

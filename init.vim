@@ -39,7 +39,6 @@ Plug 'maxmellon/vim-jsx-pretty'
 Plug 'cespare/vim-toml', { 'for': 'toml', 'branch': 'main' }
 Plug 'bialet/bialet.vim', { 'for': 'wren' }
 
-" Initialize plugin system
 call plug#end()
 
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
@@ -106,18 +105,18 @@ set pumheight=12 " cap the completion popup height so it can't cover half the sc
 if executable('zsh')
   set shell=/bin/zsh
 endif
-set number relativenumber " show hybrid numbers line
-set showmatch " highlight matching [{()}]
+set number relativenumber
+set showmatch
 set lazyredraw " Speed up the macro, lazy redraw http://www.matthewoakley.co.uk/how-to-speed-up-your-macros-in-vim/
 let php_htmlInStrings = 1
-set title " Improve terminal title
-set list listchars=tab:»·,nbsp:␣,trail:•,extends:⟩,precedes:⟨ " make tabs, nbsp and overflowing text visible
-set clipboard=unnamedplus " share clipboard with OS
-set mouse=a " Enable mouse usage (all modes)
-set splitright " :vsplit opens the new window on the right
-set splitbelow " :split opens the new window below
-set scrolloff=8 " keep 8 lines of context above/below the cursor
-set sidescrolloff=8 " same as scrolloff, for horizontal scrolling
+set title
+set list listchars=tab:»·,nbsp:␣,trail:•,extends:⟩,precedes:⟨
+set clipboard=unnamedplus
+set mouse=a
+set splitright
+set splitbelow
+set scrolloff=8
+set sidescrolloff=8
 set backspace=indent,eol,start " backspace may delete indent, the line break and pre-insert text
 set timeoutlen=400 " ms to wait for a mapping/leader sequence to complete before splitting the keys
 set ttimeoutlen=10 " ms to wait for terminal key codes: makes Esc/Alt snappy
@@ -126,23 +125,22 @@ set synmaxcol=500 " stop syntax parsing on very long (minified) lines
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
 " => Search
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
-set ignorecase " Ignore case when searching
-set smartcase " When searching try to be smart about cases
-set hlsearch " Highlight search results
-set incsearch " Makes search act like search in modern browsers
+set ignorecase
+set smartcase
+set hlsearch
+set incsearch
 set inccommand=nosplit " live preview of :s/…/…/ while typing, without a preview split
 
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
 " => Files, backups and undo
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
-" set the files we don't want to search
 set wildignore=*.o,*~,*.pyc,*cache/*,*log/*,.git/*,.svn/*,*/vendor/*,*/node_modules/*,*.png,*.jpg,*.gif,*.pdf,*.DS_Store,._*
 " Turn backup off, since most stuff is in SVN, git et.c anyway...
 set nobackup
 set noswapfile
 set hidden " keep buffers loaded: use buffers as tabs, switch without saving first
 set confirm " ask instead of failing with E37/E89 on unsaved changes
-set wildmenu  " visual autocomplete for command menu
+set wildmenu
 
 " Filetypes and per-filetype options. Grouped so re-sourcing init.vim replaces
 " these rules instead of stacking duplicates (autocmd! clears the group first).
