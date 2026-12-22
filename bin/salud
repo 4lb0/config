@@ -1,0 +1,423 @@
+#!/usr/bin/env python3
+"""salud: vistazo rápido de memoria, servidores escuchando y procesos huérfanos.
+
+Uso:
+    salud              informe completo
+    salud --short      sólo resumen + huérfanos/servidores sospechosos
+    salud --watch 60   repetir cada 60 segundos
+"""
+
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from datetime import datetime
+from contextlib import redirect_stdout
+import io
+
+RESET = "\033[0m"
+BOLD = "\033[1m"
+DIM = "\033[2m"
+RED = "\033[31m"
+YELLOW = "\033[33m"
+GREEN = "\033[32m"
+CYAN = "\033[36m"
+
+TTY = sys.stdout.isatty()
+
+
+def c(code, text):
+    return f"{code}{text}{RESET}" if TTY else text
+
+
+def run(cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=15).stdout
+    except Exception:
+        return ""
+
+
+def parse_etime(s):
+    """'3-12:34:56' / '12:34:56' / '34:56' / '56' -> segundos."""
+    days = 0
+    if "-" in s:
+        d, s = s.split("-", 1)
+        days = int(d)
+    parts = s.split(":")
+    secs = 0
+    for p in parts:
+        secs = secs * 60 + int(p)
+    return days * 86400 + secs
+
+
+def fmt_age(secs):
+    if secs >= 86400:
+        return f"{secs // 86400}d {(secs % 86400) // 3600}h"
+    if secs >= 3600:
+        return f"{secs // 3600}h {(secs % 3600) // 60}m"
+    if secs >= 60:
+        return f"{secs // 60}m"
+    return f"{secs}s"
+
+
+def fmt_mb(kb):
+    return f"{kb / 1024:.0f}M"
+
+
+def header(title):
+    print()
+    print(c(BOLD, f"── {title} " + "─" * max(0, 60 - len(title))))
+
+
+def get_procs():
+    out = run(["ps", "-axo", "pid=,ppid=,user=,rss=,etime=,stat=,command="])
+    procs = []
+    for line in out.splitlines():
+        m = re.match(r"\s*(\d+)\s+(\d+)\s+(\S+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(.*)", line)
+        if not m:
+            continue
+        pid, ppid, user, rss, etime, stat, cmd = m.groups()
+        procs.append({
+            "pid": int(pid),
+            "ppid": int(ppid),
+            "user": user,
+            "rss": int(rss),
+            "etime": etime,
+            "age": parse_etime(etime),
+            "stat": stat,
+            "cmd": cmd,
+        })
+    return procs
+
+
+def get_footprint():
+    """pid -> KB de phys_footprint según top (incluye páginas en swap/compresor).
+
+    `ps` sólo muestra RSS residente: un proceso que se fue a swap puede parecer
+    chico (300 MB) cuando en realidad tiene 34 GB de footprint.
+    """
+    out = run(["top", "-l", "1", "-o", "mem", "-stats", "pid,mem"])
+    fp = {}
+    started = False
+    for line in out.splitlines():
+        s = line.strip()
+        if s.startswith("PID") and "MEM" in s:
+            started = True
+            continue
+        if not started:
+            continue
+        m = re.match(r"(\d+)\s+([\d.]+)([BKMG]?)[-+]*$", s)
+        if not m:
+            if fp:
+                break
+            continue
+        pid, val, unit = int(m.group(1)), float(m.group(2)), m.group(3)
+        mult = {"B": 1 / 1024, "K": 1, "M": 1024, "G": 1024 * 1024}.get(unit, 1)
+        fp[pid] = val * mult
+    return fp
+
+
+def listening_ports():
+    out = run(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcn"])
+    entries = {}
+    pid = None
+    cmd = ""
+    for line in out.splitlines():
+        if line.startswith("p"):
+            pid = int(line[1:])
+            cmd = ""
+        elif line.startswith("c"):
+            cmd = line[1:]
+        elif line.startswith("n"):
+            name = line[1:]
+            port = name.rsplit(":", 1)[-1]
+            if pid and port.isdigit():
+                entries.setdefault((pid, port), cmd)
+    return entries
+
+
+SYSTEM_PREFIXES = (
+    "/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/", "/Library/Apple/",
+    "/Applications/", "/usr/lib/", "/usr/bin/", "/opt/homebrew/opt/",
+)
+
+DEV_RE = re.compile(
+    r"(python|node|vite|pnpm|npm|bun|deno|ruby|rails|uvicorn|gunicorn|"
+    r"http\.server|flask|fastapi|next|astro|php|java|go run|Postgres|postgres|"
+    r"redis|mongod|mysqld|elasticsearch|ollama|tmux)",
+    re.IGNORECASE,
+)
+
+
+def is_user_daemon(p):
+    """¿Es un proceso de usuario, no una app de GUI ni un daemon del sistema?"""
+    if p["stat"].startswith("Z"):
+        return False
+    cmd = p["cmd"]
+    exe = cmd.split()[0] if cmd else ""
+    if any(exe.startswith(pref) for pref in SYSTEM_PREFIXES):
+        return False
+    if exe.endswith(".app/Contents/MacOS/" + exe.rsplit("/", 1)[-1]):
+        # Apps de /Applications ya filtradas arriba; esto cubre rutas raras.
+        return False
+    return p["user"] == os.environ.get("USER", p["user"])
+
+
+NOTIFY_URL = "https://notify.iz.ar/"
+NOTIFY_KEY_FILE = os.path.expanduser("~/.config/salud/notify.key")
+
+
+def send_notify(message):
+    """Manda el mensaje a notify.iz.ar (Telegram). No levanta excepciones."""
+    try:
+        with open(NOTIFY_KEY_FILE, "r", encoding="utf-8") as fh:
+            key = fh.read().strip()
+        if not key:
+            raise RuntimeError("NOTIFY_KEY vacía")
+        body = json.dumps({"message": message, "to": "telegram"}).encode()
+        req = urllib.request.Request(
+            NOTIFY_URL,
+            data=body,
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode() or "{}")
+        if not data.get("ok"):
+            raise RuntimeError(f"respuesta inesperada: {data}")
+        return True
+    except Exception as exc:
+        print(f"salud: no se pudo avisar: {exc}", file=sys.stderr)
+        return False
+
+
+def check_and_notify():
+    """Corre el diagnóstico sin imprimir el informe y avisa sólo si hay algo raro."""
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        data = report(short=True)
+
+    alerts = []
+    if data["swap_used"] > 6144:
+        alerts.append(f"swap alto: {data['swap_used'] / 1024:.1f}G / {data['swap_tot'] / 1024:.1f}G")
+    top = data["top"]
+    if top and top[0]["mem"] > 4 * 1024 * 1024:
+        p = top[0]
+        alerts.append(f"proceso pesado: pid {p['pid']} {fmt_mb(p['mem'])} — {short_cmd(p['cmd'])}")
+    orphans = data["orphans"]
+    if orphans and orphans[0]["mem"] > 1024 * 1024:
+        p = orphans[0]
+        alerts.append(f"huérfano pesado: pid {p['pid']} {fmt_mb(p['mem'])} — {short_cmd(p['cmd'])}")
+    if data["free_pct"] is not None and data["free_pct"] < 10:
+        alerts.append(f"memoria libre baja: {data['free_pct']}%")
+    if data["load1"] is not None and data["load1"] > 15:
+        alerts.append(f"load alto: {data['load_avg']}")
+
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    host = socket.gethostname().split(".")[0]
+    stamp = f"[{now}] {host}"
+
+    if not alerts:
+        print(f"{stamp} OK — swap {data['swap_used'] / 1024:.1f}G, free {data['free_pct']}%, load {data['load_avg']}")
+        return 0
+
+    lines = [f"salud - {host} {now}"]
+    lines.append(f"swap {data['swap_used'] / 1024:.1f}G/{data['swap_tot'] / 1024:.1f}G · "
+                 f"libre {data['free_pct']}% · load {data['load_avg']}")
+    lines.extend(f"! {a}" for a in alerts)
+    if top:
+        lines.append("Top memoria:")
+        for p in top[:3]:
+            lines.append(f"  {fmt_mb(p['mem']).rjust(6)} pid {p['pid']} {short_cmd(p['cmd'])}")
+    lines.append("(detalle local: salud)")
+    msg = "\n".join(lines)
+
+    ok = send_notify(msg)
+    print(f"{stamp} AVISO {'enviado' if ok else 'FALLÓ'}: " + " | ".join(alerts))
+    return 0 if ok else 1
+
+
+def short_cmd(cmd, n=48):
+    cmd = " ".join(cmd.split())
+    return cmd if len(cmd) <= n else cmd[:n - 1] + "…"
+
+
+def main():
+    if "--notify" in sys.argv:
+        sys.exit(check_and_notify())
+
+    short = "--short" in sys.argv
+    interval = None
+    if "--watch" in sys.argv:
+        i = sys.argv.index("--watch")
+        interval = int(sys.argv[i + 1]) if i + 1 < len(sys.argv) and sys.argv[i + 1].isdigit() else 30
+
+    while True:
+        report(short)
+        if interval is None:
+            break
+        print(c(DIM, f"\n(repite en {interval}s — Ctrl-C para salir)"))
+        sys.stdout.flush()
+        time.sleep(interval)
+
+
+def report(short=False):
+    procs = get_procs()
+    footprint = get_footprint()
+    for p in procs:
+        if p["pid"] in footprint:
+            p["mem"] = int(footprint[p["pid"]])
+        else:
+            p["mem"] = p["rss"]
+
+    # ---------- Resumen ----------
+    header("RESUMEN")
+    sw = run(["sysctl", "-n", "vm.swapusage"]).strip()
+    m_used = re.search(r"used = ([\d.]+)M", sw)
+    m_tot = re.search(r"total = ([\d.]+)M", sw)
+    swap_used = float(m_used.group(1)) if m_used else 0
+    swap_tot = float(m_tot.group(1)) if m_tot else 0
+
+    vm = run(["vm_stat"])
+    page = 16384
+    m_ps = re.search(r"page size of (\d+) bytes", vm)
+    if m_ps:
+        page = int(m_ps.group(1))
+
+    def pages(label):
+        m = re.search(rf"{label}:\s+(\d+)", vm)
+        return int(m.group(1)) * page if m else 0
+
+    free_mb = pages("Pages free") / 1e6
+    comp_mb = pages("Pages occupied by compressor") / 1e6
+    wired_mb = pages("Pages wired down") / 1e6
+    mp = ""
+    free_pct = None
+    mp_out = run(["memory_pressure"])
+    m_pct = re.search(r"System-wide memory free percentage: (\d+)%", mp_out)
+    if m_pct:
+        free_pct = int(m_pct.group(1))
+        mp = f"  free%: {free_pct}%"
+    load = run(["uptime"]).strip()
+    m_load = re.search(r"load averages?: ([\d.]+) ([\d.]+) ([\d.]+)", load)
+    load_s = f"  load: {m_load.group(1)} {m_load.group(2)} {m_load.group(3)}" if m_load else ""
+    load_avg = " ".join(m_load.groups()) if m_load else "?"
+    load1 = float(m_load.group(1)) if m_load else None
+
+    swap_pct = (swap_used / swap_tot * 100) if swap_tot else 0
+    swap_color = RED if swap_used > 4096 else (YELLOW if swap_pct > 40 else GREEN)
+    print(f"  swap: {c(swap_color, f'{swap_used / 1024:.1f}G / {swap_tot / 1024:.1f}G')}  *  "
+          f"wired: {wired_mb / 1024:.1f}G  *  compressor: {comp_mb:.0f}M  *  "
+          f"free: {free_mb:.0f}M{mp}{load_s}")
+
+    # ---------- Top memoria ----------
+    top = sorted((p for p in procs if p["stat"][0] != "Z"), key=lambda p: p["mem"], reverse=True)
+    if not short:
+        header("TOP MEMORIA (footprint)")
+        for p in top[:10]:
+            cmd = p["cmd"]
+            if len(cmd) > 90:
+                cmd = cmd[:87] + "..."
+            color = RED if p["mem"] > 2 * 1024 * 1024 else (YELLOW if p["mem"] > 500 * 1024 else RESET)
+            print(f"  {p['pid']:>6} {c(color, fmt_mb(p['mem']).rjust(6))}  {fmt_age(p['age']):>6}  {cmd}")
+
+    # ---------- Servidores escuchando ----------
+    ports = listening_ports()
+    by_pid = {p["pid"]: p for p in procs}
+    grouped = {}
+    for (pid, port), cmdname in ports.items():
+        p = by_pid.get(pid)
+        cmd = p["cmd"] if p else cmdname
+        exe = cmd.split()[0] if cmd else ""
+        if any(exe.startswith(pref) for pref in SYSTEM_PREFIXES):
+            continue
+        g = grouped.setdefault(int(port), {"pids": [], "cmd": cmd, "age": 0, "cmdname": cmdname})
+        g["pids"].append(pid)
+        if p and p["age"] > g["age"]:
+            g["age"] = p["age"]
+    header(f"SERVIDORES ESCUCHANDO ({len(grouped)} puertos)")
+    if not grouped:
+        print(c(GREEN, "  ninguno"))
+    for port in sorted(grouped):
+        g = grouped[port]
+        cmd = g["cmd"]
+        if len(cmd) > 75:
+            cmd = cmd[:72] + "..."
+        age = fmt_age(g["age"])
+        tag = c(YELLOW, f"{age:>6}") if g["age"] > 86400 else f"{age:>6}"
+        pids = ",".join(str(x) for x in g["pids"][:4]) + ("…" if len(g["pids"]) > 4 else "")
+        print(f"  :{port:<5} pid {pids:<14} {tag}  {cmd}")
+
+    # ---------- Huérfanos ----------
+    orphans = []
+    for p in procs:
+        if p["ppid"] != 1 or not is_user_daemon(p):
+            continue
+        if p["mem"] >= 50 * 1024 or (DEV_RE.search(p["cmd"]) and p["age"] > 1800):
+            orphans.append(p)
+    orphans.sort(key=lambda p: p["mem"], reverse=True)
+
+    header(f"HUÉRFANOS DE USUARIO ({len(orphans)})")
+    if not orphans:
+        print(c(GREEN, "  ninguno"))
+    for p in orphans:
+        cmd = p["cmd"]
+        if len(cmd) > 90:
+            cmd = cmd[:87] + "..."
+        big = p["mem"] > 1024 * 1024
+        old_dev = DEV_RE.search(p["cmd"]) and p["age"] > 86400
+        if big:
+            label = c(RED, "SOSPECHOSO")
+        elif old_dev:
+            label = c(YELLOW, "viejo")
+        else:
+            label = "ok"
+        print(f"  {p['pid']:>6} {fmt_mb(p['mem']).rjust(6)} {fmt_age(p['age']):>6} "
+              f"{label:<10} {cmd}")
+
+    # ---------- Zombis ----------
+    zombs = [p for p in procs if p["stat"].startswith("Z")]
+    header(f"ZOMBIS: {len(zombs)}")
+    if zombs:
+        parents = {}
+        for z in zombs:
+            parents[z["ppid"]] = parents.get(z["ppid"], 0) + 1
+        for ppid, n in sorted(parents.items(), key=lambda kv: kv[1], reverse=True)[:5]:
+            parent = by_pid.get(ppid)
+            pcmd = parent["cmd"] if parent else "?"
+            if len(pcmd) > 60:
+                pcmd = pcmd[:57] + "..."
+            print(f"  {n:>3} hijos de pid {ppid} ({pcmd})")
+        print(c(DIM, "  (los zombis no usan memoria; sólo molestan en la lista)"))
+
+    # ---------- Aviso ----------
+    print()
+    hints = []
+    if swap_used > 4096:
+        hints.append(f"swap alto ({swap_used / 1024:.1f}G): matá al sospechoso más pesado")
+    if orphans and orphans[0]["mem"] > 2 * 1024 * 1024:
+        hints.append(f"proceso huérfano grande: pid {orphans[0]['pid']} ({fmt_mb(orphans[0]['mem'])})")
+    if hints:
+        for h in hints:
+            print(c(RED, "! " + h))
+    else:
+        print(c(GREEN, "Todo tranquilo."))
+
+    return {
+        "swap_used": swap_used,
+        "swap_tot": swap_tot,
+        "free_pct": free_pct,
+        "load_avg": load_avg,
+        "load1": load1,
+        "top": top,
+        "orphans": orphans,
+        "ports": grouped,
+        "zombies": len(zombs),
+    }
+
+
+if __name__ == "__main__":
+    main()
