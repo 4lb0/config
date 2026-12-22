@@ -135,8 +135,10 @@ function start() {
     fastapi dev main.py
   elif [[ -f "pnpm-lock.yaml" ]]; then
     pnpm dev
-  else
+  elif [[ -f "_db.sqlite3" ]]; then
     bialet dev
+  else
+    bialet -n dev
   fi
 }
 
