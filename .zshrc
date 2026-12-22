@@ -129,6 +129,17 @@ function e {
   $EDITOR "$@"
 }
 
+# Start the project
+function start() {
+  if [[ -f "main.py" ]]; then
+    fastapi dev main.py
+  elif [[ -f "pnpm-lock.yaml" ]]; then
+    pnpm dev
+  else
+    bialet dev
+  fi
+}
+
 # Auto-activate Python venv on .venv folder
 _venv_auto_activate() { [[ -f ".venv/bin/activate" && "$VIRTUAL_ENV" != "$PWD/.venv" ]] && source ".venv/bin/activate"; }
 autoload -Uz add-zsh-hook
