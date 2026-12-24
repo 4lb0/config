@@ -12,6 +12,9 @@ export CARGO_BIN="$HOME/.cargo/bin"
 export PATH=$HOME/bin:$HOME/.local/bin:/usr/local/bin:$NPM_PACKAGES/bin:$PNPM_HOME:$CARGO_BIN:$PATH
 export PATH="$HOME/.pi/agent/bin:$PATH"
 
+# Scripts de desarrollo Pausa
+export PATH="$PATH:$HOME/work/pausa/dev-utils/bin"
+
 # Every shell prepends the same directories again; collapse duplicates so PATH
 # does not grow in nested shells and command lookups stay short.
 path=(${(u)path})
